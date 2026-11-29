@@ -7,6 +7,16 @@ from config import CLASSES, YOLO_DATA_DIR
 
 
 def prepare_yolo_dataset(train, val, test):
+    # Rebuild these generated split folders to prevent stale images/labels
+    # from previous dataset versions or interrupted notebook runs.
+    for split in ("train", "val", "test"):
+        split_root = YOLO_DATA_DIR / "images" / split
+        if split_root.exists():
+            shutil.rmtree(split_root)
+        label_root = YOLO_DATA_DIR / "labels" / split
+        if label_root.exists():
+            shutil.rmtree(label_root)
+
     for split, items in (("train", train), ("val", val), ("test", test)):
         image_dir = YOLO_DATA_DIR / "images" / split
         label_dir = YOLO_DATA_DIR / "labels" / split
@@ -17,8 +27,7 @@ def prepare_yolo_dataset(train, val, test):
             filename = f"{item['category']}_{item['stem']}_{index}.jpg"
             image_target = image_dir / filename
             label_target = label_dir / f"{Path(filename).stem}.txt"
-            if image_target.exists() or image_target.is_symlink():
-                image_target.unlink()
+
             try:
                 image_target.symlink_to(Path(item["img_path"]).resolve())
             except OSError:
@@ -31,7 +40,9 @@ def prepare_yolo_dataset(train, val, test):
                 xc, yc = ((x1 + x2) / 2) / width, ((y1 + y2) / 2) / height
                 bw, bh = (x2 - x1) / width, (y2 - y1) / height
                 if bw > 0 and bh > 0:
-                    lines.append(f"{int(class_id) - 1} {xc:.8f} {yc:.8f} {bw:.8f} {bh:.8f}")
+                    lines.append(
+                        f"{int(class_id) - 1} {xc:.8f} {yc:.8f} {bw:.8f} {bh:.8f}"
+                    )
             label_target.write_text("\n".join(lines), encoding="utf-8")
 
     data_yaml = YOLO_DATA_DIR / "dataset.yaml"
