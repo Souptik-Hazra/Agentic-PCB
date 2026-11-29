@@ -7,10 +7,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset, DataLoader
 
-from config import (
-    CLASSES, CLASS_TO_ID, TRAIN_BOARDS, VAL_BOARDS, TEST_BOARDS,
-    IMAGE_SIZE, BATCH_SIZE, NUM_WORKERS, SEED,
-)
+from config import CLASSES, CLASS_TO_ID, IMAGE_SIZE, BATCH_SIZE, NUM_WORKERS, SEED
 
 
 def resolve_dataset(download_path):
@@ -18,34 +15,32 @@ def resolve_dataset(download_path):
     for candidate in candidates:
         if os.path.isdir(os.path.join(candidate, "Annotations")):
             return candidate
-
     for root, dirs, _ in os.walk(download_path):
         if "Annotations" in dirs:
             return root
-
     raise FileNotFoundError(f"Could not find Annotations under: {download_path}")
 
 
 def load_samples(base_dir):
     samples = []
-
     for category in CLASSES:
         annotation_dir = os.path.join(base_dir, "Annotations", category)
         image_dir = os.path.join(base_dir, "images", category)
         if not os.path.isdir(annotation_dir):
-            continue
+            raise FileNotFoundError(f"Missing annotation directory: {annotation_dir}")
 
         for filename in sorted(os.listdir(annotation_dir)):
             if not filename.lower().endswith(".xml"):
                 continue
-
             stem = os.path.splitext(filename)[0]
             image_path = os.path.join(image_dir, stem + ".jpg")
             if not os.path.isfile(image_path):
-                continue
+                raise FileNotFoundError(f"Image missing for annotation: {image_path}")
 
             root = ET.parse(os.path.join(annotation_dir, filename)).getroot()
             size_node = root.find("size")
+            if size_node is None:
+                raise ValueError(f"Missing XML size in {filename}")
             width = int(size_node.find("width").text)
             height = int(size_node.find("height").text)
             boxes, labels = [], []
@@ -77,19 +72,7 @@ def load_samples(base_dir):
 
     if not samples:
         raise RuntimeError(f"No annotated PCB images found in {base_dir}")
-
-    train = [item for item in samples if item["prefix"] in TRAIN_BOARDS]
-    val = [item for item in samples if item["prefix"] in VAL_BOARDS]
-    test = [item for item in samples if item["prefix"] in TEST_BOARDS]
-
-    if not train or not val or not test:
-        raise RuntimeError(
-            f"Empty split: train={len(train)}, val={len(val)}, test={len(test)}. "
-            "Check the board prefixes against the source notebook."
-        )
-
-    print(f"Samples: {len(samples)} | Train: {len(train)} | Val: {len(val)} | Test: {len(test)}")
-    return train, val, test
+    return samples
 
 
 class PCBDataset(Dataset):
@@ -105,12 +88,13 @@ class PCBDataset(Dataset):
         image = cv2.imread(item["img_path"])
         if image is None:
             raise FileNotFoundError(item["img_path"])
-
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         height, width = image.shape[:2]
+        if width != item["width"] or height != item["height"]:
+            raise ValueError(f"XML/image dimensions differ: {item['img_path']}")
+
         image = cv2.resize(image, (IMAGE_SIZE, IMAGE_SIZE), interpolation=cv2.INTER_LINEAR)
         image = torch.from_numpy(image).permute(2, 0, 1).float().div_(255.0)
-
         boxes = np.asarray(item["boxes"], dtype=np.float32).reshape(-1, 4).copy()
         labels = np.asarray(item["labels"], dtype=np.int64).copy()
 
@@ -119,18 +103,16 @@ class PCBDataset(Dataset):
             boxes[:, [1, 3]] = np.clip(boxes[:, [1, 3]] * IMAGE_SIZE / height, 0, IMAGE_SIZE)
             valid = (boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])
             boxes, labels = boxes[valid], labels[valid]
-
             if self.is_train and random.random() > 0.5:
                 image = torch.flip(image, dims=[2])
                 x1 = IMAGE_SIZE - boxes[:, 2]
                 x2 = IMAGE_SIZE - boxes[:, 0]
                 boxes[:, 0], boxes[:, 2] = x1, x2
 
-        target = {
+        return image, {
             "boxes": torch.as_tensor(boxes, dtype=torch.float32).reshape(-1, 4),
             "labels": torch.as_tensor(labels, dtype=torch.int64),
         }
-        return image, target
 
 
 def collate_fn(batch):
