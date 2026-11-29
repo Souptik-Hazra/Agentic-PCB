@@ -29,63 +29,120 @@ def _atomic_torch_save(payload, path):
 
 
 
-def calibrate_torchvision_batch_size(model, dataset, device, use_amp=False,
-                                     candidates=(8, 6, 4, 2, 1),
-                                     memory_fraction=0.90):
-    """Find the largest stable micro-batch using a disposable model copy."""
+def calibrate_torchvision_batch_size(
+    model,
+    dataset,
+    device,
+    use_amp=False,
+    candidates=(8, 6, 4, 2, 1),
+    memory_fraction=0.88,
+):
+    """Select the largest batch that survives representative forward/backward steps."""
     from torch.utils.data import DataLoader, Subset
     from dataset import collate_fn
 
     if device.type != "cuda":
         return 1
+    if not 0 < memory_fraction < 1:
+        raise ValueError("memory_fraction must be between 0 and 1")
 
+    torch.cuda.empty_cache()
     total_bytes = torch.cuda.get_device_properties(device).total_memory
-    selected = None
+    free_bytes, _ = torch.cuda.mem_get_info(device)
+    baseline_allocated = torch.cuda.memory_allocated(device)
+    # Budget only a fraction of currently free memory, not total device capacity.
+    memory_budget = baseline_allocated + int(free_bytes * memory_fraction)
+
+    # Probe two deterministic, representative batches: one with many objects
+    # and one spread through the dataset. Object count can affect detector loss memory.
+    object_counts = [
+        len(dataset.items[i]["boxes"]) for i in range(len(dataset))
+    ]
+    dense_indices = sorted(
+        range(len(dataset)), key=lambda i: object_counts[i], reverse=True
+    )
+    representative = dense_indices[: max(candidates)]
+    if len(representative) < len(dataset):
+        stride = max(1, len(dataset) // max(candidates))
+        representative += list(range(0, len(dataset), stride))[: max(candidates)]
+    representative = list(dict.fromkeys(representative))
+
     for batch_size in candidates:
         if batch_size > len(dataset):
             continue
-        probe = optimizer = None
+        probe = optimizer = scaler = loader = iterator = None
+        images = targets = losses = loss = None
+        selected_peak = 0
         try:
             torch.cuda.empty_cache()
             probe = copy.deepcopy(model).to(device).train()
             optimizer = torch.optim.SGD(
                 [p for p in probe.parameters() if p.requires_grad],
-                lr=0.001, momentum=0.9,
+                lr=0.001,
+                momentum=0.9,
             )
+            scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
             loader = DataLoader(
-                Subset(dataset, range(batch_size)), batch_size=batch_size,
-                shuffle=False, num_workers=0, collate_fn=collate_fn,
+                Subset(dataset, representative),
+                batch_size=batch_size,
+                shuffle=False,
+                num_workers=0,
+                collate_fn=collate_fn,
             )
-            images, targets = next(iter(loader))
-            images = [x.to(device, non_blocking=True) for x in images]
-            targets = [{k: v.to(device, non_blocking=True) for k, v in y.items()}
-                       for y in targets]
-            optimizer.zero_grad(set_to_none=True)
+            iterator = iter(loader)
             torch.cuda.reset_peak_memory_stats(device)
-            with torch.autocast("cuda", dtype=torch.float16, enabled=use_amp):
-                losses = probe(images, targets)
-                loss = sum(losses.values())
-            if not torch.isfinite(loss):
-                raise FloatingPointError("Non-finite calibration loss")
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(probe.parameters(), 10.0)
-            optimizer.step()
-            peak = torch.cuda.max_memory_allocated(device)
-            print(f"Calibration batch={batch_size}: peak={peak / 1024**3:.2f} GB")
-            if peak <= total_bytes * memory_fraction:
-                selected = batch_size
-                break
+
+            for images, targets in iterator:
+                images = [x.to(device, non_blocking=True) for x in images]
+                targets = [
+                    {k: v.to(device, non_blocking=True) for k, v in y.items()}
+                    for y in targets
+                ]
+                optimizer.zero_grad(set_to_none=True)
+                with torch.autocast(
+                    "cuda", dtype=torch.float16, enabled=use_amp
+                ):
+                    losses = probe(images, targets)
+                    loss = sum(losses.values())
+                if not torch.isfinite(loss):
+                    raise FloatingPointError("Non-finite calibration loss")
+
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                if not _gradients_are_finite(probe, device):
+                    raise FloatingPointError("Non-finite calibration gradients")
+                torch.nn.utils.clip_grad_norm_(
+                    probe.parameters(), 10.0, error_if_nonfinite=True
+                )
+                scaler.step(optimizer)
+                scaler.update()
+
+                selected_peak = max(
+                    selected_peak, torch.cuda.max_memory_allocated(device)
+                )
+                del images, targets, losses, loss
+                images = targets = losses = loss = None
+
+            print(
+                f"Calibration batch={batch_size}: "
+                f"peak={selected_peak / 1024**3:.2f} GB "
+                f"(budget={memory_budget / 1024**3:.2f} GB)"
+            )
+            if selected_peak <= memory_budget:
+                print(f"Selected micro-batch: {batch_size}")
+                return batch_size
         except torch.cuda.OutOfMemoryError:
-            print(f"Calibration batch={batch_size}: OOM; trying smaller batch")
+            print(f"Calibration batch={batch_size}: CUDA OOM; trying smaller batch")
         finally:
-            del probe, optimizer
+            del probe, optimizer, scaler, loader, iterator
+            del images, targets, losses, loss
             gc.collect()
             torch.cuda.empty_cache()
 
-    if selected is None:
-        raise RuntimeError("No safe Torchvision batch size fit in GPU memory.")
-    print(f"Selected micro-batch: {selected}")
-    return selected
+    raise RuntimeError(
+        "No candidate batch size fit the available GPU memory. "
+        "Try reducing IMAGE_SIZE or freeing GPU memory."
+    )
 
 
 def evaluate_torchvision(model, loader, device):
