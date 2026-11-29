@@ -1,77 +1,139 @@
+import os
+from pathlib import Path
+
 import torch
 from torchmetrics.detection.mean_ap import MeanAveragePrecision
 
-from config import EPOCHS, OUTPUT_DIR
+from config import CLASSES, EPOCHS, OUTPUT_DIR
 
 
-def _all_finite(tensor):
+def _is_finite(tensor):
     return bool(torch.isfinite(tensor).all().item())
+
+
+def _atomic_torch_save(payload, path):
+    path = Path(path)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    torch.save(payload, temporary)
+    os.replace(temporary, path)
 
 
 def evaluate_torchvision(model, loader, device):
     model.eval()
     model.score_thresh = 0.001
     model.detections_per_img = 100
-    metric = MeanAveragePrecision(box_format="xyxy", iou_type="bbox")
+    metric = MeanAveragePrecision(
+        box_format="xyxy",
+        iou_type="bbox",
+        class_metrics=True,
+    )
 
     with torch.inference_mode():
         for images, targets in loader:
-            images = [image.to(device) for image in images]
+            images = [image.to(device, non_blocking=True) for image in images]
             predictions = model(images)
             metric.update(
-                [{key: value.detach().cpu() for key, value in pred.items()} for pred in predictions],
-                [{key: value.detach().cpu() for key, value in target.items()} for target in targets],
+                [
+                    {key: value.detach().cpu() for key, value in pred.items()}
+                    for pred in predictions
+                ],
+                [
+                    {key: value.detach().cpu() for key, value in target.items()}
+                    for target in targets
+                ],
             )
 
     result = metric.compute()
-    map50_95 = float(result["map"].item())
-    map50 = float(result["map_50"].item())
-    if not (torch.isfinite(torch.tensor(map50_95)) and torch.isfinite(torch.tensor(map50))):
+    output = {
+        "map50_95": float(result["map"].item()),
+        "map50": float(result["map_50"].item()),
+    }
+    if not all(torch.isfinite(torch.tensor(value)) for value in output.values()):
         raise FloatingPointError("Validation produced non-finite mAP values.")
-    return {"map50_95": map50_95, "map50": map50}
+
+    if "map_per_class" in result and "classes" in result:
+        per_class = {}
+        for class_id, class_map in zip(
+            result["classes"].tolist(), result["map_per_class"].tolist()
+        ):
+            class_id = int(class_id)
+            if 0 <= class_id < len(CLASSES):
+                per_class[CLASSES[class_id]] = float(class_map)
+        output["per_class_map"] = per_class
+
+    return output
 
 
-def train_torchvision(name, model, train_loader, val_loader, device, use_amp=True):
+def train_torchvision(
+    name,
+    model,
+    train_loader,
+    val_loader,
+    device,
+    use_amp=True,
+    learning_rate=0.001,
+    resume=False,
+):
     output = OUTPUT_DIR / name
     output.mkdir(parents=True, exist_ok=True)
-    checkpoint = output / "best.pth"
+    best_checkpoint = output / "best.pth"
+    last_checkpoint = output / "last_training_state.pth"
     model = model.to(device)
 
     optimizer = torch.optim.SGD(
-        [p for p in model.parameters() if p.requires_grad],
-        lr=0.005,
+        [parameter for parameter in model.parameters() if parameter.requires_grad],
+        lr=learning_rate,
         momentum=0.9,
         weight_decay=0.0005,
     )
-    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=5, gamma=0.1)
+    scheduler = torch.optim.lr_scheduler.StepLR(
+        optimizer, step_size=5, gamma=0.1
+    )
 
     amp_enabled = bool(use_amp and device.type == "cuda")
     scaler = torch.amp.GradScaler("cuda", enabled=amp_enabled)
     best_map = -1.0
+    start_epoch = 1
 
-    for epoch in range(1, EPOCHS + 1):
+    if resume and last_checkpoint.is_file():
+        state = torch.load(last_checkpoint, map_location=device, weights_only=False)
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
+        scheduler.load_state_dict(state["scheduler"])
+        scaler.load_state_dict(state["scaler"])
+        best_map = float(state["best_map"])
+        start_epoch = int(state["epoch"]) + 1
+        print(f"{name}: resuming from epoch {start_epoch}")
+
+    for epoch in range(start_epoch, EPOCHS + 1):
         model.train()
-        total_loss = 0.0
+        running_loss = 0.0
+        successful_steps = 0
+        skipped_amp_steps = 0
+        consecutive_skips = 0
+
         for batch_idx, (images, targets) in enumerate(train_loader):
-            images = [image.to(device) for image in images]
+            images = [
+                image.to(device, non_blocking=True) for image in images
+            ]
             targets = [
-                {key: value.to(device) for key, value in target.items()}
+                {key: value.to(device, non_blocking=True) for key, value in target.items()}
                 for target in targets
             ]
 
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(
-                device_type=device.type,
+                device_type="cuda",
                 dtype=torch.float16,
                 enabled=amp_enabled,
             ):
-                losses = model(images, targets)
-                loss = sum(losses.values())
+                loss_dict = model(images, targets)
+                loss = sum(loss_dict.values())
 
-            if not _all_finite(loss):
+            if not _is_finite(loss):
                 components = {
                     key: float(value.detach().float().cpu())
-                    for key, value in losses.items()
+                    for key, value in loss_dict.items()
                 }
                 raise FloatingPointError(
                     f"{name}: non-finite loss at epoch {epoch}, "
@@ -81,50 +143,99 @@ def train_torchvision(name, model, train_loader, val_loader, device, use_amp=Tru
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
 
-            bad_gradients = [
-                parameter_name
-                for parameter_name, parameter in model.named_parameters()
-                if parameter.grad is not None and not _all_finite(parameter.grad)
-            ]
-            if bad_gradients:
-                raise FloatingPointError(
-                    f"{name}: non-finite gradients at epoch {epoch}, "
-                    f"batch {batch_idx}: {bad_gradients[:10]}"
-                )
+            gradients_finite = all(
+                _is_finite(parameter.grad)
+                for parameter in model.parameters()
+                if parameter.grad is not None
+            )
+
+            if not gradients_finite:
+                if not amp_enabled:
+                    raise FloatingPointError(
+                        f"{name}: non-finite gradients in FP32 at "
+                        f"epoch {epoch}, batch {batch_idx}"
+                    )
+                # GradScaler has recorded the overflow during unscale_; step()
+                # skips this update and update() lowers the scale.
+                scaler.step(optimizer)
+                scaler.update()
+                skipped_amp_steps += 1
+                consecutive_skips += 1
+                if consecutive_skips >= 10:
+                    raise FloatingPointError(
+                        f"{name}: 10 consecutive AMP steps skipped. "
+                        "Inspect learning rate/model inputs or use FP32."
+                    )
+                continue
 
             torch.nn.utils.clip_grad_norm_(
                 model.parameters(), max_norm=10.0, error_if_nonfinite=True
             )
             scaler.step(optimizer)
             scaler.update()
+            consecutive_skips = 0
 
-            bad_parameters = [
-                parameter_name
-                for parameter_name, parameter in model.named_parameters()
-                if not _all_finite(parameter)
-            ]
-            if bad_parameters:
-                raise FloatingPointError(
-                    f"{name}: non-finite parameters after optimizer step at "
-                    f"epoch {epoch}, batch {batch_idx}: {bad_parameters[:10]}"
+            running_loss += float(loss.detach().float().item())
+            successful_steps += 1
+
+            if (batch_idx + 1) % 50 == 0:
+                print(
+                    f"{name} | epoch={epoch} batch={batch_idx + 1}/"
+                    f"{len(train_loader)} loss={loss.item():.4f} "
+                    f"lr={optimizer.param_groups[0]['lr']:.6g}"
                 )
 
-            total_loss += float(loss.detach().float().item())
+        if successful_steps == 0:
+            raise RuntimeError(
+                f"{name}: no optimizer updates completed in epoch {epoch}."
+            )
+
+        # Check parameters once per epoch instead of synchronizing every tensor
+        # after every minibatch.
+        bad_parameters = [
+            parameter_name
+            for parameter_name, parameter in model.named_parameters()
+            if not _is_finite(parameter)
+        ]
+        if bad_parameters:
+            raise FloatingPointError(
+                f"{name}: non-finite model parameters after epoch {epoch}: "
+                f"{bad_parameters[:10]}"
+            )
 
         scheduler.step()
         validation = evaluate_torchvision(model, val_loader, device)
-        average_loss = total_loss / max(len(train_loader), 1)
+        average_loss = running_loss / successful_steps
+        current_lr = optimizer.param_groups[0]["lr"]
         print(
-            f"{name} | Epoch {epoch}/{EPOCHS} | train_loss={average_loss:.4f} | "
+            f"{name} | Epoch {epoch}/{EPOCHS} | "
+            f"train_loss={average_loss:.4f} | "
             f"val_mAP50-95={validation['map50_95']:.4f} | "
             f"val_mAP50={validation['map50']:.4f} | "
-            f"AMP={'on' if amp_enabled else 'off'}"
+            f"lr={current_lr:.6g} | "
+            f"AMP={'on' if amp_enabled else 'off'} | "
+            f"skipped_amp_steps={skipped_amp_steps}"
         )
+        if validation.get("per_class_map"):
+            print(f"{name} per-class mAP50-95: {validation['per_class_map']}")
 
         if validation["map50_95"] > best_map:
             best_map = validation["map50_95"]
-            torch.save(model.state_dict(), checkpoint)
+            _atomic_torch_save(model.state_dict(), best_checkpoint)
 
-    if not checkpoint.is_file():
-        raise RuntimeError(f"No checkpoint was saved for {name}")
-    return checkpoint
+        _atomic_torch_save(
+            {
+                "epoch": epoch,
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "scheduler": scheduler.state_dict(),
+                "scaler": scaler.state_dict(),
+                "best_map": best_map,
+                "amp_enabled": amp_enabled,
+            },
+            last_checkpoint,
+        )
+
+    if not best_checkpoint.is_file():
+        raise RuntimeError(f"No best checkpoint was saved for {name}")
+    return best_checkpoint
