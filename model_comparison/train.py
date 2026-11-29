@@ -11,6 +11,14 @@ def _is_finite(tensor):
     return bool(torch.isfinite(tensor).all().item())
 
 
+def _gradients_are_finite(model, device):
+    finite = torch.ones((), dtype=torch.bool, device=device)
+    for parameter in model.parameters():
+        if parameter.grad is not None:
+            finite = finite & torch.isfinite(parameter.grad).all()
+    return bool(finite.item())
+
+
 def _atomic_torch_save(payload, path):
     path = Path(path)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -143,11 +151,7 @@ def train_torchvision(
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
 
-            gradients_finite = all(
-                _is_finite(parameter.grad)
-                for parameter in model.parameters()
-                if parameter.grad is not None
-            )
+            gradients_finite = _gradients_are_finite(model, device)
 
             if not gradients_finite:
                 if not amp_enabled:
