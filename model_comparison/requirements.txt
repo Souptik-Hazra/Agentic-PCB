@@ -1,0 +1,6 @@
+kagglehub
+ultralytics
+torchmetrics
+pycocotools
+PyYAML
+opencv-python-headless
