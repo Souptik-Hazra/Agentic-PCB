@@ -109,9 +109,17 @@ class PCBDataset(Dataset):
                 x2 = IMAGE_SIZE - boxes[:, 0]
                 boxes[:, 0], boxes[:, 2] = x1, x2
 
+        # Torchvision RetinaNet/FCOS use foreground class IDs 0..N-1
+        # (unlike Faster R-CNN, they do not reserve label 0 for background).
+        torchvision_labels = labels - 1
+        if len(torchvision_labels) and (
+            torchvision_labels.min() < 0 or torchvision_labels.max() >= len(CLASSES)
+        ):
+            raise ValueError(f"Invalid Torchvision class IDs in {item['img_path']}")
+
         return image, {
             "boxes": torch.as_tensor(boxes, dtype=torch.float32).reshape(-1, 4),
-            "labels": torch.as_tensor(labels, dtype=torch.int64),
+            "labels": torch.as_tensor(torchvision_labels, dtype=torch.int64),
         }
 
 
