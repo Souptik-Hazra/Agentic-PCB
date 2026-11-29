@@ -1,5 +1,5 @@
 kagglehub
-ultralytics
+ultralytics==8.4.220
 torchmetrics
 pycocotools
 PyYAML
