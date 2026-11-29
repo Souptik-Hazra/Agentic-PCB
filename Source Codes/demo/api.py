@@ -1,0 +1,189 @@
+import io
+import json
+import base64
+import threading
+import time
+import numpy as np
+from PIL import Image, UnidentifiedImageError
+from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from backend.services.agent_service import AgentService
+from backend.services.visualization_service import draw_predictions
+
+app = FastAPI(title="PCB Inspection API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+_agent_service = None
+_service_lock = threading.Lock()
+
+
+def get_service():
+    global _agent_service
+    if _agent_service is None:
+        with _service_lock:
+            if _agent_service is None:
+                _agent_service = AgentService()
+    return _agent_service
+
+
+def to_base64_jpeg(np_img):
+    pil_img = Image.fromarray(np_img.astype(np.uint8))
+    buf = io.BytesIO()
+    pil_img.save(buf, format="JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
+def serialize_agent_findings(findings):
+    img_b64 = None
+    if "annotated_image" in findings and isinstance(findings["annotated_image"], np.ndarray):
+        img_b64 = to_base64_jpeg(findings["annotated_image"])
+    return {
+        "agent_name": findings.get("agent_name"),
+        "assigned_classes": findings.get("assigned_classes", []),
+        "filtered_detections": findings.get("filtered_detections", []),
+        "defect_counts": findings.get("defect_counts", {}),
+        "image_base64": img_b64,
+        "opencv_evidence": findings.get("opencv_evidence", []),
+        "analysis": findings.get("analysis", ""),
+    }
+
+
+def _sse_event(event_name, payload):
+    return f"event: {event_name}\ndata: {json.dumps(payload)}\n\n"
+
+
+async def _read_rgb_image(file: UploadFile, threshold: float):
+    if not (0.0 < threshold <= 1.0):
+        raise HTTPException(status_code=400, detail="threshold must be between 0.0 and 1.0.")
+    contents = await file.read()
+    try:
+        pil_img = Image.open(io.BytesIO(contents)).convert("RGB")
+    except (UnidentifiedImageError, OSError) as err:
+        raise HTTPException(status_code=400, detail=f"Invalid image file: {err}") from err
+    return np.array(pil_img, dtype=np.uint8)
+
+
+@app.post("/api/detect")
+async def detect_pcb(file: UploadFile = File(...), threshold: float = 0.6):
+    started = time.perf_counter()
+    try:
+        image_rgb = await _read_rgb_image(file, threshold)
+        service = get_service()
+
+        final_state = service.full_graph.invoke({"image": image_rgb, "threshold": threshold})
+        detections = final_state.get("detections", [])
+        agent_findings = final_state.get("agent_findings", {})
+
+        annotated_main_b64 = to_base64_jpeg(draw_predictions(image_rgb, detections))
+        performance = dict(final_state.get("performance", {}))
+        performance["total_inspection_s"] = time.perf_counter() - started
+
+        serialized_findings = {
+            key: serialize_agent_findings(findings)
+            for key, findings in agent_findings.items()
+        }
+
+        return {
+            "filename": file.filename,
+            "image_base64": annotated_main_b64,
+            "detections": detections,
+            "agent_findings": serialized_findings,
+            "final_report": final_state.get("final_report"),
+            "performance": performance,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+_NODE_TO_AGENT = {
+    "trace_analysis": ("trace_integrity", "trace_findings"),
+    "copper_analysis": ("copper_geometry", "copper_findings"),
+    "hole_edge_analysis": ("hole_edge_integrity", "hole_edge_findings"),
+    "board_analysis": ("board_assessment", "board_findings"),
+}
+
+
+@app.post("/api/detect/stream")
+async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6):
+    image_rgb = await _read_rgb_image(file, threshold)
+
+    def event_stream():
+        started = time.perf_counter()
+        service = get_service()
+        detections = []
+        agent_findings = {}
+        performance = {}
+        final_report = None
+        main_img_future = None
+
+        try:
+            for update in service.full_graph.stream(
+                {"image": image_rgb, "threshold": threshold},
+                stream_mode="updates",
+            ):
+                for node_name, node_output in update.items():
+                    if not isinstance(node_output, dict):
+                        continue
+
+                    if "performance" in node_output and isinstance(node_output["performance"], dict):
+                        performance.update(node_output["performance"])
+
+                    if node_name == "detect":
+                        detections = node_output.get("detections", [])
+                        main_img_future = service.report_executor.submit(draw_predictions, image_rgb, detections)
+
+                    elif node_name in _NODE_TO_AGENT:
+                        agent_key, findings_key = _NODE_TO_AGENT[node_name]
+                        findings = node_output.get(findings_key)
+                        if findings is not None:
+                            agent_findings[agent_key] = findings
+                            yield _sse_event("agent", {
+                                "agent_key": agent_key,
+                                "findings": serialize_agent_findings(findings),
+                            })
+
+                    elif node_name == "aggregate_specialists":
+                        detections = node_output.get("detections", detections)
+                        annotated_main = main_img_future.result() if main_img_future else draw_predictions(image_rgb, detections)
+                        yield _sse_event("overall", {
+                            "image_base64": to_base64_jpeg(annotated_main),
+                            "detections": detections,
+                        })
+
+                    elif node_name == "supervisor":
+                        final_report = node_output.get("final_report")
+
+                    elif node_name == "validate_report":
+                        if "final_report" in node_output:
+                            final_report = node_output["final_report"]
+                        if not node_output.get("validation_feedback"):
+                            performance["total_inspection_s"] = time.perf_counter() - started
+                            yield _sse_event("complete", {
+                                "final_report": final_report,
+                                "performance": performance,
+                            })
+        except Exception as exc:
+            yield _sse_event("error", {"detail": str(exc)})
+        finally:
+            if main_img_future is not None and not main_img_future.done():
+                main_img_future.cancel()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8000)

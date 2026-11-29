@@ -1,0 +1,22 @@
+{
+  "model_name": "SwinV2-Tiny-FPN-FasterRCNN",
+  "backbone": "microsoft/swinv2-tiny-patch4-window8-256",
+  "fpn_channels": 256,
+  "num_classes": 7,
+  "anchor_sizes": [
+    [
+      16
+    ],
+    [
+      32
+    ],
+    [
+      64
+    ],
+    [
+      128
+    ]
+  ],
+  "roi_pool_size": 7,
+  "weight_dtype": "float16"
+}

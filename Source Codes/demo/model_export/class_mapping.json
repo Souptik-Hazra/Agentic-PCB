@@ -1,0 +1,20 @@
+{
+  "id_to_name": {
+    "1": "Missing_hole",
+    "2": "Mouse_bite",
+    "3": "Open_circuit",
+    "4": "Short",
+    "5": "Spur",
+    "6": "Spurious_copper",
+    "0": "Background"
+  },
+  "name_to_id": {
+    "Missing_hole": 1,
+    "Mouse_bite": 2,
+    "Open_circuit": 3,
+    "Short": 4,
+    "Spur": 5,
+    "Spurious_copper": 6,
+    "Background": 0
+  }
+}
