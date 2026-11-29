@@ -127,19 +127,28 @@ def collate_fn(batch):
     return tuple(zip(*batch))
 
 
-def make_loaders(train, val, test):
+def make_loaders(train, val, test, batch_size=None):
+    batch_size = BATCH_SIZE if batch_size is None else int(batch_size)
+    if batch_size < 1:
+        raise ValueError("batch_size must be >= 1")
     generator = torch.Generator().manual_seed(SEED)
+    loader_options = {
+        "num_workers": NUM_WORKERS,
+        "pin_memory": True,
+        "persistent_workers": NUM_WORKERS > 0,
+    }
+    if NUM_WORKERS > 0:
+        loader_options["prefetch_factor"] = 2
     train_loader = DataLoader(
-        PCBDataset(train, is_train=True), batch_size=BATCH_SIZE, shuffle=True,
-        collate_fn=collate_fn, num_workers=NUM_WORKERS, pin_memory=True,
-        generator=generator,
+        PCBDataset(train, is_train=True), batch_size=batch_size, shuffle=True,
+        collate_fn=collate_fn, generator=generator, **loader_options,
     )
     val_loader = DataLoader(
-        PCBDataset(val), batch_size=BATCH_SIZE, shuffle=False,
-        collate_fn=collate_fn, num_workers=NUM_WORKERS, pin_memory=True,
+        PCBDataset(val), batch_size=batch_size, shuffle=False,
+        collate_fn=collate_fn, **loader_options,
     )
     test_loader = DataLoader(
-        PCBDataset(test), batch_size=BATCH_SIZE, shuffle=False,
-        collate_fn=collate_fn, num_workers=NUM_WORKERS, pin_memory=True,
+        PCBDataset(test), batch_size=batch_size, shuffle=False,
+        collate_fn=collate_fn, **loader_options,
     )
     return train_loader, val_loader, test_loader
