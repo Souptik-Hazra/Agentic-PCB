@@ -21,6 +21,7 @@ def train_yolo(data_yaml):
         exist_ok=True,
         workers=2,
         seed=42,
+        max_det=100,
         plots=False,
     )
     best = output / "weights" / "best.pt"

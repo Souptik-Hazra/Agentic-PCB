@@ -7,17 +7,19 @@ from torchvision.models.detection import (
 from config import CLASS_TO_ID
 
 
-def build_retinanet():
+def build_retinanet(pretrained_backbone=True):
     return retinanet_resnet50_fpn_v2(
         weights=None,
-        weights_backbone=ResNet50_Weights.DEFAULT,
+        weights_backbone=ResNet50_Weights.DEFAULT if pretrained_backbone else None,
         num_classes=len(CLASS_TO_ID) + 1,
+        detections_per_img=100,
     )
 
 
-def build_fcos():
+def build_fcos(pretrained_backbone=True):
     return fcos_resnet50_fpn(
         weights=None,
-        weights_backbone=ResNet50_Weights.DEFAULT,
+        weights_backbone=ResNet50_Weights.DEFAULT if pretrained_backbone else None,
         num_classes=len(CLASS_TO_ID) + 1,
+        detections_per_img=100,
     )
