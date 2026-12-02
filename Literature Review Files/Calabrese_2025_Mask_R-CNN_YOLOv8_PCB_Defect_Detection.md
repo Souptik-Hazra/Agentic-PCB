@@ -5,7 +5,7 @@
 | Field | Details |
 |---|---|
 | Title | Application of Mask R-CNN and YOLOv8 algorithms for defect detection in printed circuit board manufacturing |
-| Authors | Calabrese et al. |
+| Authors | Maurizio Calabrese, Leonardo Agnusdei, Gianmauro Fontana, Gabriele Papadia and Antonio Del Prete |
 | Publication | *Discover Applied Sciences* |
 | Year | 2025 |
 | Volume / article | 7:257 |
@@ -42,16 +42,18 @@ The work uses PCB defect images from the HRIPCB dataset and constructs two task-
 | Dataset 1 | Missing holes | 95 | 391 |
 | Dataset 2 | Shorts | 96 | 374 |
 
-The paper reports training and validation partitions as follows:
+The paper reports training and validation image partitions as follows:
 
 | Dataset | Training images | Validation images |
 |---|---:|---:|
 | Missing holes | 80 | 15 |
 | Shorts | 81 | 15 |
 
-The paper also reports that PCB 8 and PCB 9 were excluded because their annotations were complex. This exclusion is relevant when considering whether the reported results represent performance on difficult or irregular PCB layouts.
+The paper also reports that PCB 8 and PCB 9 were excluded from both task-specific datasets because of complexity in the labeling phase. In the original dataset table, the source collection contains 693 RGB images across six defect categories and ten PCB samples. The task-specific subsets used in the experiments contain 95 missing-hole images and 96 short images after the stated exclusions.
 
-**Important evaluation detail:** The paper documents training and validation sets; a separate independent test set is not documented in the reported experimental setup. The validation results should therefore not be described as independent test-set results.
+The paper also reports the distribution of annotated defect instances across the subsets: 338 training and 53 validation instances for missing holes, and 324 training and 50 validation instances for shorts (Figures 12 and 14). These are instance counts, not image counts.
+
+**Important evaluation detail:** The dataset-split description explicitly specifies training and validation partitions (80/15 images and 81/15 images). Elsewhere, the paper refers to “test images” when discussing confusion matrices, but it does not clearly define a distinct third test partition or explain its composition. It is therefore more accurate to say that a separate independent test split is not clearly documented, rather than claiming definitively that no test images were used.
 
 ### 4.2 Image acquisition setup
 
@@ -88,7 +90,7 @@ The authors train separate models for the two defect categories rather than one 
 
 ### 5.2 YOLOv8
 
-YOLOv8 is used as the comparison algorithm for PCB defect detection. The paper compares its results against Mask R-CNN on the missing-hole and short datasets. The implementation and configuration details reported for YOLOv8 are less extensive than those supplied for the Mask R-CNN setup. The paper indicates that the same parameters/hyperparameters were used for the comparison, but the detailed configuration is not reported to the same degree as the Detectron2/Mask R-CNN configuration.
+YOLOv8 is used as the comparison algorithm for PCB defect detection. The paper compares its results against Mask R-CNN on the missing-hole and short datasets. The implementation and configuration details reported for YOLOv8 are less extensive than those supplied for the Mask R-CNN setup. The paper states that the same parameters and hyperparameters were adopted for YOLOv8 to make the comparison with Detectron2 easier (Section 4.3). However, it does not provide a separate, fully specified YOLOv8 configuration in the same level of detail as the Mask R-CNN configuration table. This limits reproducibility and makes it difficult to determine exactly how each architecture was configured.
 
 ### 5.3 Overall experimental procedure
 
@@ -235,8 +237,8 @@ Its experimental scope is limited by the small task-specific image sets, evaluat
 | Main objective | Compare Mask R-CNN and YOLOv8 for PCB defect inspection. |
 | Dataset | HRIPCB-derived subsets. |
 | Defects evaluated | Missing holes and shorts. |
-| Number of images | 95 missing-hole images and 96 short images. |
-| Annotation tool | LabelMe, JSON annotations. |
+| Number of images | 95 missing-hole images and 96 short images; 80/15 and 81/15 train/validation image splits, respectively. |
+| Annotation tool | LabelMe, JSON masks; reported instance split: 338/53 for missing holes and 324/50 for shorts (train/validation). |
 | Notable annotation method | H-shaped annotation for shorts: two wings and one bridge. |
 | Mask R-CNN backbone | ResNet-50 with ImageNet-pretrained weights. |
 | Mask R-CNN framework | Detectron2. |
