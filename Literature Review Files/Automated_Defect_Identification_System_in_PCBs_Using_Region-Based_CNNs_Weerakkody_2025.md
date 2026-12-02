@@ -261,12 +261,12 @@ Figures 7–10 (pages 14–17) illustrate bounding-box output, defect visualizat
 
 The authors describe two hardware arrangements:
 
-1. **Cloud GPU training:** Google Colab Pro with an NVIDIA Tesla T4 GPU and 16 GB GPU memory, using batch size 8.
-2. **Local inspection/deployment arrangement:** Raspberry Pi 400 with an ARM Cortex-A72 quad-core CPU at 1.8 GHz and 4 GB LPDDR4 RAM, connected to a remote server. The Raspberry Pi-side batch size is stated as 2. Full training on the Raspberry Pi was not feasible; training/processing was offloaded to the server and inference was performed in the described remote-server arrangement.
+1. **Cloud GPU setup:** Google Colab Pro with an NVIDIA Tesla T4 GPU and 16 GB VRAM, using batch size 8. Table 4 reports approximately 6 hours of training.
+2. **Local/remote setup:** Raspberry Pi 400 with an ARM Cortex-A72 quad-core CPU at 1.8 GHz and 4 GB LPDDR4 RAM, connected to a remote server. Table 4 lists batch size 2 and states that training was not feasible locally and was offloaded to the server. The paper is internally inconsistent about inference location: the prose in Section 3.6 says inference was performed on the Raspberry Pi, whereas Table 4 says inference was performed on a remote server. The article does not resolve this discrepancy.
 
 The camera setup includes a Full HD 1080P camera module and an HDTV video-capture device. Table 5 discusses the trade-off between HD and 4K acquisition: higher resolution may help reveal small defects but increases computational load and processing time. Optical zoom may capture small regions more clearly but reduces the field of view.
 
-**Deployment qualification:** The article describes a Raspberry Pi and remote-server configuration, but does not supply a complete quantified edge-deployment benchmark (for example, per-image latency, sustained frames per second, CPU utilization, power use or memory use). The article's real-time/near-real-time positioning should therefore be treated as an intended application claim rather than a fully documented throughput result.
+**Deployment qualification:** The paper does not provide a consistent account of where inference actually runs: Section 3.6 says inference is on the Raspberry Pi, while Table 4 says it is on the remote server. It also does not supply a complete quantified edge-deployment benchmark (for example, per-image latency, sustained frames per second, CPU utilization, power use or memory use). Its real-time/near-real-time positioning should therefore be treated as an intended application claim rather than a reproducible throughput result.
 
 ---
 
@@ -355,7 +355,7 @@ The matrix contains 60 observations in total. Its diagonal contains 52 correct p
 
 **Critical reporting inconsistency:** The prose in Section 4.2 says that the model failed to identify any Missing Hole samples. However, Table 6 shows 9 correct Missing Hole predictions out of 10 actual samples. The matrix therefore contradicts that sentence. The review retains the numerical matrix as printed and flags the contradiction; it does not silently choose one account as definitively correct.
 
-The matrix also shows errors between Open Circuits and Spur, Mouse Bite and Spur, Short and Spurious Copper, and Spurious Copper and Missing Holes.
+The matrix also shows errors between Open Circuits and Spur, Mouse Bite and Spur, Spur and Mouse Bite, Short and Spurious Copper, and Spurious Copper and Missing Holes. There are additional inconsistencies between the narrative immediately preceding Table 6 and the matrix: the prose describes class 4 errors into classes 0, 1 and 2, and class 5 being predicted once as class 3; the matrix instead shows one class-4 (Spur) error into class 2 and one class-5 (Spurious Copper) error into class 0. The matrix should therefore be treated as the paper's displayed numerical record, while its accompanying narrative is not fully consistent with it.
 
 ### 5.6 ROC and precision–recall results
 
@@ -393,9 +393,9 @@ Accordingly:
 
 ## 6. Findings and Conclusions
 
-The authors conclude that Faster R-CNN with a ResNet-50 backbone can detect and classify the six trained PCB defect categories and can support a graphical inspection workflow. The reported overall accuracy is 87%, macro precision is 0.88, macro recall is 0.87 and macro F1-score is 0.87. The paper also reports mAP of 88% and mean IoU of 0.722.
+The authors conclude that Faster R-CNN with a ResNet-50 backbone can detect and classify the six trained PCB defect categories and can support a graphical inspection workflow. The reported overall accuracy is 87%, macro precision is 0.88, macro recall is 0.87 and macro F1-score is 0.87. The abstract reports mAP of 88% and IoU of 72%; the methodology reports mean IoU of 0.722 across validation epochs. The paper does not clearly tie the abstract mAP value to a separately identified independent test split.
 
-The authors state that the system performs well on Mouse Bites, Open Circuits, Shorts, Spurs and Spurious Copper, while identifying Missing Holes as an area requiring improvement. This conclusion must be read alongside the contradictory Missing Holes statement and confusion-matrix values described in Section 5.5.
+The authors' conclusion claims perfect classification for Mouse Bites, Open Circuits, Spurs and Spurious Copper, and says Missing Holes performance needs improvement. This claim is not supported by the displayed confusion matrix, which contains off-diagonal errors for Mouse Bite, Open Circuits, Spur and Spurious Copper. The matrix also contradicts the prose in Section 4.2, which says no Missing Hole samples were identified. These conflicting statements should be cited as reporting inconsistencies rather than reconciled by assumption.
 
 The paper's practical contribution includes an image/video-oriented GUI, bounding-box overlays, confidence-score visualization and a Raspberry Pi/remote-server deployment concept. The hardware discussion shows that the Raspberry Pi 400 is resource constrained and that full training is offloaded rather than conducted locally.
 
@@ -520,7 +520,7 @@ These are design possibilities derived from the gaps in the paper, not component
 - Do not treat the reported 87% accuracy as a directly comparable benchmark without resolving the 50-versus-60 test-sample discrepancy.
 - Do not assume the six listed image counts explain all 1,386 images.
 - Do not merge validation and independent-test reporting.
-- Do not interpret the Raspberry Pi discussion as proof of fully on-device training or quantified real-time performance.
+- Do not interpret the Raspberry Pi discussion as proof of fully on-device training or quantified real-time performance; the paper also gives conflicting descriptions of whether inference is performed on the Pi or the remote server.
 - Do not assume that a six-class supervised detector can identify arbitrary unseen anomalies.
 - Do not infer that ResNet-50 is universally superior to Inception or ConvNeXt from this single comparison without verified identical experimental conditions.
 
@@ -540,5 +540,5 @@ For our research, this paper is best treated as a **baseline and gap-identificat
 
 - **Primary source:** Weerakkody, K. D., Balasundaram, R., Osagie, E., & Alshehabi Al-Ani, J. (2025). “Automated Defect Identification System in Printed Circuit Boards Using Region-Based Convolutional Neural Networks.” *Electronics*, 14, 1542. https://doi.org/10.3390/electronics14081542
 - **Dataset source cited by the paper:** https://www.kaggle.com/datasets/akhatova/pcb-defects
-- **Page references used in this review:** Figure 1 (p. 3); Figure 2 (p. 6); dataset and defect examples (pp. 6–8); augmentation and training algorithms (pp. 10–11); model/loss description (pp. 12–14); application and hardware (pp. 15–19); confusion matrix and backbone comparison (pp. 20–21); sample predictions and conclusions (pp. 22–24).
+- **Page references used in this review:** Figure 1 (p. 3); Figure 2 (p. 6); dataset and defect examples (pp. 6–8); augmentation and training algorithms (pp. 10–11); model/loss description (pp. 9, 12–14); application and hardware (pp. 15–19); confusion matrix and backbone comparison (pp. 20–21); sample predictions and conclusions (pp. 22–24).
 - **Scope:** This review is based on the uploaded paper. Interpretations and proposed project directions are explicitly identified as critical observations or potential research directions rather than as claims made by the authors.
