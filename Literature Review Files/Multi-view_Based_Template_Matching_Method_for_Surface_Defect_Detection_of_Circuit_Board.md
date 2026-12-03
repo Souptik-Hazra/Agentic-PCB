@@ -91,7 +91,13 @@ The method uses an image of an intact circuit board as the reference template an
 
 The inspected image is denoted by **S** and the template image by **T**. The method starts with the template at the upper-left of the inspected image and compares grey values of corresponding pixels in the template and candidate sub-region. The template is translated over the inspected image and the correlation is calculated for candidate sub-regions. The region with the largest correlation coefficient is the most similar to the template (article p. 2; Figure 1).
 
-The paper identifies the matching measure as **standardized correlation matching** and cites reference [8]. Equation (1) is a normalized correlation coefficient based on sums of template and inspected-region pixel values and their squared terms. For reproducibility, the exact typesetting of the equation should be consulted in the PDF; the paper does not provide implementation code or parameter-level details beyond the equation and textual explanation.
+The paper identifies the matching measure as **standardized correlation matching** and cites reference [8]. Equation (1) gives the coefficient as:
+
+\\[
+R(i,j)=\\frac{\\sum_{x',y'} T(x',y')\\,S(x+x',y+y')}{\\sqrt{\\left(\\sum_{x',y'}T(x',y')^2\\right)\\left(\\sum_{x',y'}S(x+x',y+y')^2\\right)}}
+\\]
+
+This is the expression printed in the paper (article p. 2, Equation 1): the numerator is the sum of the products of corresponding template and inspected-region grey values, and the denominator is the square root of the product of their sums of squared values. The displayed expression does not show mean subtraction. The paper does not provide implementation code or further parameter-level details.
 
 There is an important difference between the general matching description and the local defect-index implementation. Section 2.1 describes translating the template through sub-regions to locate the greatest similarity. Section 2.2 then states that, for simplicity, each template region **Tᵢⱼ** is matched only to **Sᵢⱼ** at the same image location. The latter is the stated local comparison used to construct the defect index.
 
