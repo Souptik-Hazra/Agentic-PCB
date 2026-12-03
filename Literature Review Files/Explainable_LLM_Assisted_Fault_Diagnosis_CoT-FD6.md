@@ -408,3 +408,42 @@ Page references below refer to the journal pagination; PDF page numbers are show
 ## Reference
 
 Kiangala, K. S., & Wang, Z. (2026). Explainable LLM-assisted fault diagnosis for smart manufacturing using multi-trace diagnostic rationales and verification. *The International Journal of Advanced Manufacturing Technology, 146*, 6865–6894. https://doi.org/10.1007/s00170-026-19043-z
+
+
+## Full 30-Page Re-verification Addendum
+
+The review was rechecked against the complete 30-page PDF, including the appendices and final reference pages. The following details are added here to make several result distinctions and source boundaries explicit.
+
+### Additional governance results from Table 4
+
+For the accepted NASA FD001 subset, the paper additionally reports **Degraded-state sensitivity of approximately 0.964** and **Healthy-state specificity of approximately 0.879**. These are conditional/selective results and must be read together with automatic coverage of 0.660 ± 0.020; they do not describe all 100 evaluation instances. The paper's interpretation is that the verifier's usefulness depends on the relative error structures of the raw LLM and verifier. On the synthetic subset, verifier accuracy is 0.730, lower than raw LLM accuracy, and false escalation is 0.269 ± 0.003. On NASA FD001, verifier accuracy is 0.910 and false escalation is 0.039 ± 0.009.
+
+### Additional ablation details
+
+The NASA ablation results in Table 6 are based on a fixed 36-instance subset, not the principal 100-instance subset. A3 retains the raw no-memory modal diagnosis but adds governance: coverage is 0.278 and accepted-subset accuracy is approximately 0.800, with approximately 92.9% of raw LLM errors captured. A4 (full memory-conditioned configuration) reports raw accuracy 0.657 ± 0.032, macro-F1 0.622 ± 0.035, coverage approximately 0.713, and selective accuracy approximately 0.922. The paper describes the synthetic no-memory variants as lying in an approximate 0.36–0.42 raw-accuracy range, while the full memory-conditioned configuration reached 1.000 in all three repetitions. Exact synthetic A1–A3 values are not supplied in the extracted Table 6 presentation and are therefore not invented here.
+
+### Temporal-analysis details
+
+Table 11 identifies the three held-out NASA engines as **1, 5, and 11**. Their RUL sequences are 42, 32, 22, 12, 2; 49, 39, 29, 19, 9; and 50, 40, 30, 20, 10, respectively. Each reference-label sequence is H,H,D,D,D, while the raw LLM labels are D,D,D,D,D for all three. Per-engine cross-trace agreement is 1.000, 1.000, and 0.920; coverage is 0.800, 1.000, and 0.800; accepted accuracy is 0.750, 0.600, and 0.750. Each has a transition offset of −2 evaluated windows. This is a retrospective RUL-threshold comparison, not a prospective failure-onset experiment.
+
+### Data and implementation availability
+
+The paper's Data Availability statement identifies the authors' CoT-FD6 GitHub repository as the source for code, experimental notebooks, synthetic data-generation procedures, and result files: [CoT-FD6 repository](https://github.com/sokikahio-max/CoT-FD6). It also identifies a versioned Zenodo archive: [10.5281/zenodo.22061950](https://doi.org/10.5281/zenodo.22061950). NASA C-MAPSS FD001 is attributed to the NASA Prognostics Data Repository. These are source-paper availability statements; this review does not claim to have independently executed the repository or reproduced the experiments.
+
+### Complete PDF page coverage
+
+| PDF pages | Contents checked |
+|---|---|
+| 1–2 | Article metadata, abstract, introduction, stated contributions |
+| 3–5 | Related work and the authors' research-gap positioning |
+| 6–9 | CoT-FD6 six-stage definition, architecture (Figure 1), feature representation, retrieval, rationale generation, aggregation, verifier, governance and algorithm |
+| 10–13 | Diagnostic-quality, evidence-grounding, RF-SHAP, governance and temporal metrics; operational scope and deployment boundaries |
+| 14–18 | Python/Colab and LLM configuration, synthetic and NASA datasets, windowing, leakage-safe partitioning, prompts, baselines, repeated inference, sensitivity, ablation and evaluation protocol |
+| 19–20 | Table 3 predictive comparison, Table 4 governance results, Figure 2 and trace-count analysis |
+| 21–22 | Table 5 trace-count sensitivity, Table 6 ablation, Table 7 retrieval-only comparison, Figure 3, Table 8 grounding and RF-SHAP results |
+| 23–24 | Table 9 confusion counts, Table 10 relative loss, Table 11 temporal trajectories, Figure 4 and Table 12 computational cost |
+| 25–26 | Overall interpretation, study boundaries, conclusion and future work |
+| 27–28 | Appendix prompt schema, structured-output interpretation and representative generated diagnostic trace; data availability and declarations |
+| 29–30 | Bibliographic references and publisher's note |
+
+The figures are architecture and results illustrations for the sensor-diagnosis workflow. None depicts a PCB inspection pipeline, PCB defect image, PCB annotation scheme, or PCB vision-model result. The references on pages 29–30 are the paper's bibliography, not experimental evidence produced by the authors' CoT-FD6 system.
