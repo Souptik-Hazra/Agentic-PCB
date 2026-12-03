@@ -14,6 +14,9 @@
 | DOI | [10.1016/j.procir.2025.09.022](https://doi.org/10.1016/j.procir.2025.09.022) |
 | Corresponding author | Dominik Koch (dominik.koch@kit.edu) |
 | Research objective | To integrate functional testing into remanufacturing inspection by using a multi-agent system (MAS) and LLM-based agents to analyse angle-grinder rotational-speed test data and identify normal, single-fault, and combined-fault conditions. |
+| Author affiliations | wbk Institute of Production Science, Karlsruhe Institute of Technology (KIT); Leuphana University; and IPEK Institute of Production Engineering, KIT. The author superscripts associate David Wesner, Dominik Koch and Gisela Lanza with wbk/KIT; Florian Stamer with Leuphana; and Victor Mas and Sven Matthiesen with IPEK/KIT. |
+| Keywords | Multi-Modal Large Language Model; Defect Detection; Circular Economy; Quality Assurance; Industrial Automation. |
+| Publication note | The issue identifies the 13th CIRP Global Web Conference (CIRPe 2025); the article appears in *Procedia CIRP* 139 (2026), while the copyright line says © 2025. |
 
 The paper addresses a gap between visual surface inspection and functional inspection. Its central proposition is that specialized agents coordinated by an orchestrator can interpret sensor/signal data from a functional test bench and produce fault-level probabilities and explanations. It is presented as a complement to visual inspection, not a replacement for it (pp. 174–175).
 
@@ -21,7 +24,11 @@ The paper addresses a gap between visual surface inspection and functional inspe
 
 The authors motivate the work through the transition toward a circular economy and the circular-factory concept, in which products and components may arrive for repair or remanufacturing in highly variable conditions. Inspection therefore needs to assess both surface quality and functional performance and support decisions about the next treatment of each component.
 
-The paper argues that many automated inspection approaches concentrate on visual surface defects. CNN-based image approaches can identify visual cues but do not, by themselves, assess functional behaviour. Functional tests on test benches generate multivariate sensor or signal data, which the authors describe as still being evaluated largely by human experts. This manual evaluation can contribute to inspection cost and delay. The paper therefore investigates whether LLM agents coordinated through an MAS can classify functional faults using test data (pp. 174–175).
+The paper argues that many automated inspection approaches concentrate on visual surface defects. CNN-based image approaches can identify visual cues but do not, by themselves, assess functional behaviour. Functional tests on test benches generate complex multivariate data, which the authors describe as still being evaluated largely by human experts. This manual evaluation is associated with inspection inefficiency, including high costs and long downtimes. The paper therefore investigates whether LLM agents coordinated through an MAS can classify functional faults using test data (pp. 174–175).
+
+### 2.1 Related-work context presented by the authors
+
+The related-work section situates the study alongside: (i) CNN-based approaches for visual defect detection and sensor-data anomaly recognition; (ii) non-destructive testing methods such as ultrasonic and eddy-current inspection combined with AI; (iii) multi-agent systems for decentralized decision-making in production and remanufacturing, including hybrid control architectures; and (iv) reinforcement-learning approaches for adaptive inspection and next-best-view planning. The authors identify the integration of LLMs as knowledge agents within MAS-based inspection as comparatively unexplored and position their work in that area (p. 175). These are background references discussed by the paper, not methods implemented in the present study.
 
 The specific case study uses an angle grinder and rotational-speed profiles. The fault categories represented are lubrication defects, bearing damage, motor faults (called “engine” in some result-table labels), and gear-tooth failures. Both isolated faults and combinations of two or three concurrent faults are considered.
 
@@ -29,7 +36,7 @@ The specific case study uses an angle grinder and rotational-speed profiles. The
 
 ### 3.1 Dataset origin and nature
 
-The study uses a **synthetic dataset**, not a publicly named benchmark dataset. The nominal rotational-speed profile was based on a representative profile obtained from experiments on a real angle grinder on a function test bench, cited by the paper as reference [9] (Figure 1, p. 175). Fault conditions were then generated synthetically using assumptions about the characteristic patterns expected in the rotational-speed signal.
+The study uses a **synthetic dataset**, not a publicly named benchmark dataset. The paper describes the MAS as supporting simulation of operational states and coordination of data generation; the LLM-based agents then interpret the generated functional-test data. The nominal rotational-speed profile was based on a representative profile obtained from experiments on a real angle grinder on a function test bench, cited by the paper as reference [9] (Figure 1, p. 175). Fault conditions were then generated synthetically using assumptions about the characteristic patterns expected in the rotational-speed signal.
 
 The paper explicitly notes that this controlled synthetic dataset supports reproducible experiments with known and adjustable fault conditions, but does not capture the full dynamics of a physical system (p. 175).
 
@@ -168,7 +175,7 @@ The authors report the following trends:
 - At temperature **0.2**, MAE ranges from **34.81% to 50.10%**.
 - At temperature **0.6**, the reported MAE range is **24.31% to 42.50%**.
 - At temperature **0.8**, the four scenario MAEs are **32.41%, 31.86%, 23.01% and 22.61%**. The paper describes this as the best overall temperature setting, with correct fault types emerging in all four scenarios.
-- At temperature **1.0**, differentiation degrades again; the authors describe increased output variability and motor faults being overpredicted in almost every case. The average error is stated as **27.5%** for this setting.
+- At temperature **1.0**, differentiation degrades again; the authors describe increased output variability and motor faults being overpredicted in almost every case. Table 3 gives MAEs of 37.65%, 33.05%, 54.50% and 47.14% for the four scenarios, respectively (an arithmetic mean of approximately **43.09%**).
 
 **Table 3. Error data at the temperature settings** (per-class values and MAE reproduced from the paper, p. 177)
 
@@ -191,7 +198,11 @@ The authors report the following trends:
 | 1.0 | Bearing | 7.76 | 95.48 | 16.67 | 31.43 | 54.50 |
 | 1.0 | Gear Tooth | 7.55 | 96.00 | 8.75 | 23.75 | 47.14 |
 
-**Data-quality note:** Table 3 in the source prints identical class-value rows for the lubrication and engine scenarios at temperatures 0.2 and 0.6. The table above reproduces the paper as printed rather than correcting or assuming those entries are typographical errors. The article's accompanying prose says the MAE falls to 24.3%–42.4% at 0.6; this range is consistent with the four MAE entries shown for 0.6.
+**Data-quality and internal-consistency notes:**
+
+- Table 3 in the source prints identical class-value rows for the lubrication and engine scenarios at temperatures 0.2 and 0.6. The table above reproduces the paper as printed rather than correcting or assuming those entries are typographical errors.
+- The article's accompanying prose says the MAE falls to 24.3%–42.4% at 0.6, while Table 3 lists the four MAEs as 34.81%, 42.44%, 24.31% and 42.50%. The table's maximum is therefore 42.50%, slightly different from the prose's rounded 42.4%.
+- The prose on p. 177 first says performance deteriorates at temperature 1.0, then states: “On average, the error at temperature = 0.8 was 27.5 %.” The latter value matches the arithmetic mean of the four temperature-0.8 MAEs in Table 3 (approximately 27.47%), not the temperature-1.0 values. The review therefore attributes **27.5% to temperature 0.8**, and reports the temperature-1.0 table values separately. This preserves the source's reported data while flagging its awkward sentence placement rather than silently changing the paper.
 
 ### 5.6 Combined-fault scenarios
 
@@ -310,4 +321,6 @@ Its empirical contribution is preliminary. The results are based on synthetic an
 - Figure 2 (p. 175) shows the workflow from synthetic generation and preprocessing through the orchestrator and four agents to an aggregated diagnostic report.
 - Figure 3 (p. 176) shows the MAS architecture with the orchestrator, four specialist agents, data, LLM components, and visualisation.
 - Tables 1–4 (pp. 176–177) provide the fault-agent feature mappings and the quantitative error results reproduced above.
-- The article declares that ChatGPT-4o was used by the authors to improve language and readability during writing; the authors state that they reviewed and edited the resulting content and take responsibility for the publication (p. 178).
+- The article acknowledges funding from the Deutsche Forschungsgemeinschaft (DFG, German Research Foundation), SFB 1574, Project No. 471687386 (p. 178).
+- The authors disclose using ChatGPT-4o to improve language and readability during writing, and state that they reviewed and edited the content and take responsibility for the publication (p. 178).
+- The reference list includes works on the circular factory, visual inspection with reinforcement learning, CNN applications, adaptive acquisition planning, remanufacturing inspection, machine-learning/data-driven remanufacturing, cooperative MAS control, hybrid agent-based remanufacturing control, the angle-grinder test-bench source, and the LLM Benchmarks repository. The printed reference list repeats reference number [10] for the LLM Benchmarks entry; this is a numbering issue in the source, not a separate reference.
