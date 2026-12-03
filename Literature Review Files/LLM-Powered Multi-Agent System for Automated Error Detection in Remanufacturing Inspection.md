@@ -73,7 +73,7 @@ The workflow diagram (Figure 2, p. 175) shows a **Synthetic Data Generation → 
 4. Pass a JSON file of time-stamped speed measurements to a Python-based Orchestrator.
 5. Distribute the input concurrently to four specialized fault agents.
 6. Each agent loads fault-specific reference patterns and feature templates from precomputed JSON files, extracts its domain-relevant features, and builds a parameterized prompt.
-7. Submit the prompt to **Claude Sonnet 3.7** (the paper refers to “Sonnet 3.7”) through the **OpenRouter API**.
+7. Submit the prompt to **Sonnet 3.7** through the **OpenRouter API**. The article does not explicitly identify the model provider, so this review does not assign a provider name.
 8. Parse the model response using regular expressions and JSON wrappers to obtain probability values and diagnostic text.
 9. Aggregate the four agent outputs, optionally apply a configurable probability threshold, and optionally call the LLM again to generate a holistic diagnostic summary.
 10. Export a final report in JSON or human-readable form for possible use in maintenance dashboards (pp. 175–176).
@@ -157,7 +157,7 @@ Without reference data, Sonnet 3.7 struggled to distinguish fault categories. Pr
 
 ### 5.4 Single-fault scenarios with reference data and varying temperature
 
-The paper reports that performance depends on both reference data and prompt temperature. It states that at temperature 0.2 MAE ranged from 34.8% to 50.1%, and at 0.6 it ranged from 24.3% to 42.4%. The best overall temperature in the reported experiments was 0.8, with MAE values from 22.61% to 32.41% across the four single-fault scenarios. At temperature 1.0, output variability increased and motor faults were overpredicted in almost every case; the paper reports an average error of 27.5% at temperature 0.8 in its discussion of this comparison (pp. 176–177).
+The paper reports that performance depends on both reference data and prompt temperature. Its narrative states that at temperature 0.2 MAE ranged from 34.8% to 50.1%, and at 0.6 it ranged from 24.3% to 42.4%. Table 3, however, shows a maximum of 42.50% at temperature 0.6, rather than 42.4%; the narrative and tabulated upper bound therefore differ slightly. The best overall temperature in the reported experiments was 0.8, with MAE values from 22.61% to 32.41% across the four single-fault scenarios. At temperature 1.0, output variability increased and motor faults were overpredicted in almost every case; the paper reports an average error of 27.5% at temperature 0.8 in its discussion of this comparison (pp. 176–177).
 
 **Table 3. Error data at different temperatures (values reproduced from Table 3, p. 177).**
 
@@ -285,5 +285,5 @@ Its empirical contribution is limited by the synthetic single-product dataset, i
 - **Primary source:** Wesner, D., Koch, D., Masc, V., Matthiesen, S., Stamer, F., & Lanza, G. (2026). “LLM-Powered Multi-Agent System for Automated Error Detection in Remanufacturing Inspection.” *Procedia CIRP*, 139, 174–178. https://doi.org/10.1016/j.procir.2025.09.022
 - **Figures inspected:** Figure 1 (real angle-grinder rotational-speed profile), Figure 2 (overall workflow), and Figure 3 (MAS architecture), on pp. 175–176.
 - **Tables inspected:** Table 1 (agent roles/features), Table 2 (no-reference single-fault error values), Table 3 (temperature comparison), and Table 4 (combined-fault error calculations), on pp. 176–177.
-- The article's numerical results have been transcribed from the displayed tables. In particular, Table 3's repeated rows for lubrication and engine at temperatures 0.2 and 0.6 are preserved as printed and flagged above rather than silently amended.
+- The article's numerical results have been transcribed from the displayed tables. In particular, Table 3's repeated rows for lubrication and engine at temperatures 0.2 and 0.6 are preserved as printed and flagged above rather than silently amended. The narrative's stated upper MAE of 42.4% at temperature 0.6 is also retained as the authors' prose value, while the table's 42.50% is retained as its displayed value.
 - The article's abstract says “mean error rate below 30%”; the results section qualifies this as conditional on single-fault scenarios with matching reference data and suitable temperature. This review preserves that qualification.
