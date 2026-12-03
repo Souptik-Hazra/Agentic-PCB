@@ -60,7 +60,7 @@ The search strategy used the PICO (population, intervention, comparison, outcome
 | Additional publications from backward search and Google Scholar alerts | 7 |
 | **Final corpus** | **96** |
 
-The article’s PRISMA-style diagram (Figure 4, printed page 7) shows that the 89 full-text-selected publications were supplemented by six backward-search additions and one Google Scholar alert. Table 8 in Appendix A lists **94 publications** in its displayed bibliography/coding table; the main text and abstract consistently state that the SMS corpus contains 96. This apparent table-count difference is reproduced as reported rather than silently reconciled.
+The article’s PRISMA-style diagram (Figure 4, printed page 7) and accompanying text report 89 full-text-selected publications, six additions from backward reference searching, and one Google Scholar alert, yielding the stated corpus of 96. Appendix Table 8 is explicitly headed “List of the 94 publications,” which does not match the stated 96-publication corpus. The paper does not explain this two-publication difference; it is retained as an unresolved internal reporting discrepancy.
 
 ### 3.4 Inclusion and exclusion rules
 
@@ -171,6 +171,8 @@ APOF is intended to integrate rather than replace existing QM practices such as 
 
 **Important implementation status:** APOF is proposed in this survey. The authors explicitly state that implementation, a comparative analysis against existing frameworks and benchmarking are outside the paper’s scope and are planned for future research. No implemented APOF experiment, software stack, trained agent model, agent prompt, inter-agent protocol, hardware specification or runtime benchmark is reported.
 
+**Additional APOF attributes listed by the authors (Section 6.2, printed page 17):** The paper names adaptive monitoring (continuous model monitoring and adaptation to distributional/process shifts); compliance and auditability (audit trails and lifecycle control intended to support ISO 9001); democratization of AI (natural-language requests translated into analytical workflows, alongside tools such as AutoML); knowledge formalization (capturing tacit human knowledge as agent domain knowledge); knowledge integration (semantically connecting anomalies with quality artifacts such as FMEAs); QM interoperability (a process layer intended to ingest different vendors' QMS data); and traceability (integrating traceability into agent decision-making, with reference to ISO 9001 and ISO/IEC 42001). These are proposed framework attributes, not experimentally demonstrated outcomes.
+
 ## 5. Experimental Setup and Evaluation
 
 ### 5.1 Evaluation design
@@ -193,8 +195,8 @@ The following figures are results reported by individual publications included i
 | Defect detection | AUC 0.98 | Windshield manufacturing, not PCB inspection [102] |
 | Anomaly detection | AUROC 99.6% | Industrial anomaly-detection study [133] |
 | Anomaly detection | F1 greater than 91% | Industrial manufacturing study [136] |
-| Wear-state classification | 95% accuracy in discussion; 99% in Appendix Table 7 | Deep-learning domain adaptation for blanking [105]; the paper contains these two differently stated values, so they are not silently reconciled |
-| Wire-arc additive manufacturing anomaly detection | 30% improvement over state-of-the-art methods in the discussion | Semi-supervised real-time anomaly detection [86]; a different metric is listed in Appendix Table 7 |
+| Wear-state classification | 95% accuracy in the Section 4.3.2 narrative; 99% in Appendix Table 7 | Deep-learning-based domain adaptation for generalized wear detection during blanking [105]. These two values are both printed in the article and are retained with their source locations rather than reconciled. |
+| Wire-arc additive manufacturing anomaly detection | 30% improvement over state-of-the-art methods in the Section 4.3.2 discussion | Semi-supervised real-time anomaly detection [86]. Appendix Table 7 separately lists 100% validation accuracy for [86]; the paper does not explain the relationship between these reported measures. |
 | Quality prediction for honed bores | R² = 82% | Machine-learning quality prediction [122] |
 | Printed polymer dimensional prediction | MAPE = 1.35% | Physics-guided data-driven prediction [87] |
 | LLM process-model quality assessment | 8.6/10 | Order-manufacturing case [139] |
@@ -219,6 +221,8 @@ Selected examples from the paper’s Appendix Table 7 (printed page 19) include:
 | [135] | Anomaly-detection AUROC 99.3% | Quality / productivity |
 | [136] | Anomaly-detection F1 greater than 91% | Quality / productivity |
 | [151] | F1 = 0.83 (few-shot learning) | Reliability / productivity |
+| [86] | Validation accuracy 100% | Quality / reliability |
+| [105] | Wear-state accuracy 99% | Reliability |
 
 These are heterogeneous literature-reported results, not a single reproducible benchmark. The appendix uses decimal and percentage notation in different places; the table’s original scale is retained where possible.
 
@@ -323,8 +327,8 @@ Its contribution to PCB anomaly inspection is indirect. It does not supply a PCB
 
 ## Source Verification Notes
 
-- The supplied PDF contains 28 pages. This review was checked against the article’s title and bibliographic block (printed page 1), figures and methodology (printed pages 2–7), DSF and DMAIC analyses (printed pages 8–10), analytical taxonomy and performance/challenge synthesis (printed pages 11–13), AI-agent roles and limitations (printed pages 13–15), APOF architecture and conclusion (printed pages 15–18), and Appendix Tables 7–8 (printed pages 19–24).
-- Figures explicitly considered: Figure 1 (PPI model), Figure 3 (SMS protocol), Figure 4 (publication-selection flow), Figure 5 (CRISP-DM/DMAIC/PDCA comparison), Figure 6 (analytical-task taxonomy), Figure 7 (agent roles) and Figure 8 (APOF architecture).
+- The supplied PDF contains 28 PDF pages. The article's printed page numbers run from 1 through 24; the reference list occupies the remaining PDF pages (25–28). This review was rechecked against the title/bibliographic block (printed page 1), PPI model and conceptual background (printed pages 2–4), SMS protocol and selection flow (printed pages 5–7), DSF/ISO mapping and CRISP-DM/DMAIC comparison (printed pages 8–10), analytical taxonomy and performance/challenge synthesis (printed pages 11–13), AI-agent roles and limitations (printed pages 13–15), APOF architecture, attributes and conclusion (printed pages 15–18), Appendix Tables 7–8 (printed pages 19–24), and the references (PDF pages 25–28).
+- Figures explicitly considered: Figure 1 (PPI model), Figure 2 (evolution of analytics and DSFs), Figure 3 (SMS protocol), Figure 4 (publication-selection flow), Figure 5 (CRISP-DM/DMAIC/PDCA comparison), Figure 6 (analytical-task taxonomy), Figure 7 (agent roles) and Figure 8 (APOF architecture).
 - Important tables explicitly considered: Tables 1–6 and Appendix Tables 7–8.
 - Where the paper does not report a hardware, training, PCB dataset or test-split detail, this review states that it is not reported or not applicable rather than inferring it.
 
