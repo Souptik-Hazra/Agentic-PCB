@@ -40,10 +40,10 @@ The experiments use three heterogeneous diagnostic sources: two public bearing d
 | Dataset | Source / object | Paper-reported task split | Raw file type and input shape | Notes |
 |---|---|---|---|---|
 | CWRU | Case Western Reserve University bearing dataset; ten bearings with artificial faults under different loads | Cross-load: train at 0 HP, test at 3 HP | `.mat`; `[5120, 1]` | Ten classes in Table 2: three ball-fault diameters, three inner-race-fault diameters, three outer-race-fault diameters and normal. |
-| PU | Paderborn University bearing dataset; fourteen bearings from different manufacturers | Cross-individual bearing split (training and test bearings are separated) | `.mat`; `[5120, 1]` | Three fault labels in Table 3: normal, outer ring and inner ring. The table identifies manufacturer labels IBU, FAG, MIK and MTK for individual bearings. |
+| PU | Paderborn University bearing dataset; the prose/Table 1 state fourteen bearings, but Table 3 lists fifteen bearing IDs | Cross-individual bearing split (training and test bearings are separated) | `.mat`; `[5120, 1]` | Three fault labels in Table 3: normal, outer ring and inner ring. The table identifies manufacturer labels IBU, FAG, MIK and MTK for individual bearings. |
 | CNC spindle motor | Industrial dataset collected from CNC spindle motors; eighteen motors with single and compound faults | Motors 1–14 for training; motors 15–18 for test | `.xlsx`; `[5120, 4]` | Four-channel input. Fault labels include normal, front/rear bearing faults, assembly fault and imbalance; compound conditions occur. |
 
-The paper's Table 1 gives the dataset-level objects, transfer tasks, file types and sample shapes. Tables 2–4 define which bearings/motors and operating conditions are used for training and testing. The article describes the CNC data as an industrial dataset; it does not provide a public download location in the paper.
+The paper's Table 1 gives the dataset-level objects, transfer tasks, file types and sample shapes. Tables 2–4 define which bearings/motors and operating conditions are used for training and testing. The article describes the CNC data as an industrial dataset; it does not provide a public download location in the paper. Table 4 encodes each CNC sample with a four-element tuple, but the paper does not explicitly define the semantic ordering of all four tuple positions in the table text. In particular, compound conditions such as 'rear-bearing fault and imbalance' should be reported with the original condition wording and tuple, not reinterpreted as a separately documented set of four independent fault classes.
 
 ### 3.2 Dataset size, classes and counts
 
@@ -52,7 +52,7 @@ The paper reports the number of bearing/motor identities and the per-window tens
 | Dataset | Identity count stated | Classes / labels described | Input shape |
 |---|---:|---|---|
 | CWRU | 10 bearings | 10 one-hot fault classes: 3 ball, 3 inner-race, 3 outer-race, 1 normal | `[5120, 1]` |
-| PU | 14 bearings | 3 classes: normal, outer ring, inner ring | `[5120, 1]` |
+| PU | Paper prose/Table 1: 14; Table 3 enumerates 15 IDs (K001–K006, KA04, KA15, KA16, KA22, KI04, KI14, KI16, KI18, KI21) | 3 classes: normal, outer ring, inner ring | `[5120, 1]` |
 | CNC spindle motor | 18 motors | Four-dimensional multi-label fault encoding shown in Table 4, including normal, bearing faults, assembly fault and imbalance, including compound states | `[5120, 4]` |
 
 The separate agent-level evaluations also use: (i) a multimodal set of **1,000 samples** for task-field identification; (ii) a balanced SSM-selection set of **300 signals**, 100 from each source; (iii) **100 textual instructions** spanning four languages; and (iv) a separate audit of **51** incomplete, vague or conflicting instructions. These are evaluation-set sizes, not the total underlying dataset sizes.
@@ -60,7 +60,7 @@ The separate agent-level evaluations also use: (i) a multimodal set of **1,000 s
 ### 3.3 Data split and preprocessing
 
 - **CWRU:** training at 0 HP and testing at 3 HP, i.e. cross-load evaluation.
-- **PU:** bearing identities are separated between train and test, i.e. cross-individual evaluation. Table 3 marks the individual bearing IDs in each subset.
+- **PU:** bearing identities are separated between train and test, i.e. cross-individual evaluation. Table 3 marks the individual bearing IDs in each subset. **Source inconsistency:** the narrative and Table 1 say fourteen bearings, but Table 3 visibly lists fifteen distinct IDs. This review preserves both statements rather than silently resolving the discrepancy.
 - **CNC:** motors 1–14 are used for training and previously unseen motors 15–18 are used for test.
 - **Window representation:** bearing inputs are single-channel windows of shape `[5120, 1]`; CNC motor inputs are four-channel windows of shape `[5120, 4]`.
 - **Signal features for source recognition:** time-domain, frequency-domain and band-energy features are extracted together with channel structure. The detailed feature settings are reported in the experimental section; the method also uses feature standardisation and source prototypes.
@@ -410,7 +410,8 @@ The review is grounded in the uploaded 14-page PDF. The following page guide ide
 | 10 | Tables 7–9: router comparison, few-shot results and conflicting-source safeguard |
 | 11 | Table 10 unknown-source/OOD results; Table 11 known-assignment unified-model vs SSM-pool metrics |
 | 12 | Table 12 latency/deployment analysis and conclusion |
-| 13–14 | Limitations/future work, author contributions, funding, data availability and references |
+| 13 | Explicit limitations and future work; author contributions; funding; conflict-of-interest declaration; data-availability statement; references 1–20 |
+| 14 | References 21–31, including the cited language-model reports and diagnostic-model papers |
 
 ### Bibliographic reference
 
@@ -419,3 +420,36 @@ He, Y., Zhao, C., Cao, Y., & Shen, W. (2026). An LLM-Enabled Human–Machine Col
 ---
 
 **Reviewing note:** Numerical values are reproduced as reported in the paper. Where the paper does not provide raw sample totals or a model-training detail, the review explicitly records that omission rather than inferring it.
+
+
+## 13. Full-PDF Reverification Notes (14-page audit)
+
+This section records source-level checks made by reopening the original PDF page images and extracted text, rather than relying only on the earlier draft.
+
+### 13.1 Dataset-table consistency checks
+
+- **PU bearing count discrepancy:** Table 1 and the surrounding prose state fourteen bearings. Table 3 lists fifteen individual IDs: K001, K002, K003, K004, K005, K006, KA04, KA15, KA16, KA22, KI04, KI14, KI16, KI18 and KI21. The paper does not explain this difference. The review therefore reports the inconsistency explicitly; it does not choose one count as definitively correct.
+- **CWRU Table 2:** the ten listed bearing entries are mapped to ball, inner-race and outer-race faults at three stated fault-diameter values, plus normal. The table labels train at 0 HP and test at 3 HP. The PDF table does not print a unit alongside the diameter values, so this review does not append one.
+- **CNC Table 4:** motors 1–14 are training and motors 15–18 are test. The rows include normal, rear-bearing fault, front-and-rear-bearing faults, assembly fault, rear-bearing fault and imbalance, and front-bearing fault and imbalance. The table provides four-position label tuples, but the paper does not clearly define each tuple position in the adjacent text. The tuples should be retained verbatim rather than assigning an unsupported semantic name to each position.
+- The paper's Table 1 reports sample tensor shapes, not an aggregate number of raw signal windows. The 1,000, 300, 100 and 51 counts belong to separate evaluation exercises described in Section 3; they should not be mistaken for the underlying datasets' total sample counts.
+
+### 13.2 Figures and experimental interpretation
+
+- **Figure 1 (page 4):** shows the environment, human, industrial AI agent, perception, brain and action components; the knowledge base includes source, motor, signal shape/features and model information. The figure's example is a CNC motor task using CFSPT. It is an architecture illustration, not a PCB workflow.
+- **Figure 2 (page 5):** shows text-only, signal-only and combined input; text understanding; signal feature extraction and identification; registered-term validation; missing-field completion; text–signal consistency; OOD detection; and Accepted, Refined or Review outcomes. Review routes to human confirmation/source registration.
+- **Figure 3 (page 8):** demonstrates a bearing request with an unspecified source. The signal is matched to PU and the generated task names bearing, PU and MSMCNN. The illustrated report includes a predicted inner-race fault, a stated confidence level of 49.25%, and cautions that confidence below 50% suggests uncertainty and further validation. This is a worked example, not an additional aggregate test metric.
+- **Figure 4 (page 9):** illustrates spelling errors, missing words, redundant words and interference in multilingual instructions.
+- **Table 11 (page 11):** compares eight unified-model baselines (GM-B1–GM-B8) against the source-specific SSM pool under known task assignment. The article explicitly says the correct source/model are already known for this table, so its SSM-pool values are not end-to-end agent routing results. The baseline model mapping given on page 12 is WDCNN, MSMCNN, ASFCNN, MSRCN, PathGCN, HPFNet, DPC-MGCN and CFSPT, respectively.
+- **Table 12 (page 12):** reports mean latencies and the LLM router's P95 latency. The paper's discussion states that the LLM router is activated at task-configuration times (for example, task creation, source change, model registration, unknown-source warning or human confirmation), after which the route can be cached; registered SSMs handle continuing signal windows.
+
+### 13.3 Page 13–14 material
+
+Pages 13–14 are not additional experiment pages. They contain the limitations/future-work statement, author contributions, funding, conflict-of-interest statement, data-availability statement and references 1–31. The paper says data will be made available on request. It declares no conflicts of interest. The future-work text specifically calls for expanding the model library, improving unknown-source identification and task-processing efficiency, long-term industrial evaluation with human participants, and a controlled operator study of task accuracy, response time, workload, trust and the practical effectiveness of human review.
+
+### 13.4 Corrections to keep in mind when citing this paper
+
+1. The PU count should be cited with the table/prose inconsistency noted above, not simply as an unqualified fourteen.
+2. The 91% DeepSeek-8B prompt result is shown in Table 6 under the role-prompt-only row; the paper's accompanying prose describes that condition differently. The combined role-prompt-plus-SLP condition is unambiguously 99%.
+3. Table 11 is known-task SSM performance, whereas Table 7 reports selection and end-to-end diagnosis. These results must not be presented as the same measure.
+4. The conflicting-source safeguard's zero incorrect invocation is achieved by sending all tested conflicting cases to review; it is not automatic resolution of the conflict.
+5. The paper's stated data availability is "Data will be made available on request"; it does not provide a direct dataset download link for the industrial CNC spindle-motor data in the article.
