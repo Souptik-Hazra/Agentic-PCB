@@ -17,7 +17,7 @@
 | **Title** | SEPDNet: simple and effective PCB surface defect detection method |
 | **Authors** | Du Lang and Zhenzhen Lv |
 | **Publication** | *Scientific Reports*, Volume 15, Article 10919 |
-| **Publication year** | 2025 (published online 29 March 2025) |
+| **Publication year** | 2025 (the PDF identifies the 2025 volume/article; an exact online publication date is not stated in the article text) |
 | **Received / accepted** | Received 24 September 2024; accepted 27 December 2024 |
 | **Publisher** | Springer Nature / *Scientific Reports* |
 | **DOI** | 10.1038/s41598-024-84859-2 |
@@ -139,7 +139,7 @@ The authors state that the SEPDNet backbone performs **four downsampling operati
 
 This is intended to reduce the loss of spatial information associated with repeated downsampling, which is particularly relevant to small PCB defects.
 
-RepConv is used in the backbone. The paper reports that RepConv uses multiple branches during training and fuses them into a single convolutional layer for inference. This re-parameterization is intended to improve feature representation without increasing inference cost (pp. 6-7).
+The authors state that RepConv is incorporated into both the Backbone and Neck modules (p. 5). They describe RepConv as using multiple distinct branches during training and fusing them into a single convolutional layer for inference through re-parameterization (p. 6). This is intended to improve feature representation without increasing inference cost. The text also identifies RepNCSPELAN4 in the neck; however, the article does not provide a fully explicit layer-by-layer map that resolves every module placement.
 
 #### B. Neck
 
@@ -157,7 +157,7 @@ The detector is described as **anchor-free** (p. 8).
 
 ### 4.3 Main architectural modules
 
-The paper identifies the following principal components: Concat, Conv, Detect, Upsample, RepConv (the paper contains a “RepCov” spelling in one component list), SPPELAN and RepNCSPELAN4 (p. 6).
+The paper identifies the following principal components: Concat, Conv, Detect, Upsample, RepCov (the spelling used in the component list), SPPELAN and RepNCSPELAN4 (p. 6). Elsewhere it uses “RepConv”; this review uses RepConv except when noting the paper's spelling.
 
 | Component | Description reported in the paper | Role in SEPDNet |
 |---|---|---|
@@ -172,7 +172,7 @@ The paper identifies the following principal components: Concat, Conv, Detect, U
 | **RepBottleneck** | Figure 10 shows variants with and without a residual connection | Bottleneck building block within RepCSP |
 | **Detect** | Detection module; the detector is described as anchor-free | Produces final object predictions |
 
-**Figure 8 (p. 7)** illustrates Conv and RepConv. **Figure 9 (p. 7)** illustrates SPPELAN, RepNCSPELAN4 and RepCSP. **Figure 10 (p. 8)** shows RepBottleneck with and without the residual addition. The article does not provide a complete layer-by-layer configuration listing all channel widths, convolution counts, kernel choices and repeat counts for the final implemented network in the text reviewed here.
+**Figure 8 (p. 7)** illustrates Conv and RepConv. The surrounding text identifies **Figure 9 (p. 7)** as depicting SPPELAN, RepNCSPELAN4 and RepCSP, although the printed Figure 9 caption repeats the Conv/RepConv caption used for Figure 8. **Figure 10 (p. 8)** shows RepBottleneck with and without the residual addition. The article also contains a figure cross-reference inconsistency when discussing the RepConv diagram; the descriptions here follow the visible figure content and surrounding explanatory text. The article does not provide a complete layer-by-layer configuration listing all channel widths, convolution counts, kernel choices and repeat counts for the final implemented network in the text reviewed here.
 
 ### 4.4 Assignment strategy and losses
 
@@ -242,7 +242,7 @@ The authors use the following metrics (pp. 8-10):
 - **AP:** Area under the precision-recall curve for a class.
 - **mAP:** Mean AP across classes.
 - **mAP50:** mAP at IoU 0.50.
-- **mAP50:95:** Mean AP across ten IoU thresholds from 0.50 to 0.95, at intervals of 0.05 (the article also refers to this as AP50:5:95 in its metric explanation).
+- **mAP50:95:** The result tables use this label. In the metric explanation, the article describes AP across ten IoU thresholds from 50% to 95% in 5% increments and calls it **AP50:5:95**. This review retains the table label mAP50:95 when reporting tabulated results.
 - **FPS:** Frames per second, used to report inference speed. FPS is averaged over five experiments.
 - **Parameter count:** Number of model parameters, reported in millions.
 
@@ -314,7 +314,7 @@ SEPDNet reports the highest F1 score, mAP50 and mAP50:95 among the methods in th
 - mAP50:95: 53.1% - 49.3% = **3.8 percentage points**.
 - Parameter count: 2.05 M versus 7.17 M.
 
-SEPDNet's reported GPU-based/table FPS is 204.08, which is higher than the other listed YOLO models except YOLOv3-tiny at 250.00 FPS. It is therefore not the fastest model in Table 4, even though its accuracy and parameter-count results are strongest in that comparison.
+SEPDNet's reported FPS in Table 4 is 204.08, which is higher than the other listed YOLO models except YOLOv3-tiny at 250.00 FPS. It is therefore not the fastest model in Table 4, even though its accuracy and parameter-count results are strongest in that comparison. The experimental environment lists an RTX 4090 GPU, but the Table 4 caption does not separately state the precise device and timing protocol used for each FPS value; therefore, this review does not treat 204.08 as a directly documented GPU-only measurement.
 
 ### 5.7 Per-class validation results
 
@@ -330,7 +330,7 @@ SEPDNet's reported GPU-based/table FPS is 204.08, which is higher than the other
 | Spurious copper | 47.6 | 48.2 | 50.5 | 47.9 | **51.4** |
 | **All** | **48.2** | **44.7** | **48.1** | **48.6** | **53.1** |
 
-SEPDNet has the highest reported value for each of the six classes in this comparison. The lowest SEPDNet class result is spur at 41.6%, indicating that this class remains relatively difficult even though the model leads the listed alternatives.
+SEPDNet has the highest reported value for each of the six classes in this comparison. The lowest SEPDNet class result is spur at 41.6%, indicating that this class remains relatively difficult even though the model leads the listed alternatives. **Numerical consistency note:** the “all” row for YOLOv8s in Table 5 is 44.7%, whereas Table 4 reports 48.1% mAP50:95 for YOLOv8s. The article does not explain this discrepancy. The values are reproduced as printed and should not be silently reconciled; use caution when citing the Table 5 overall row or comparing it with Table 4.
 
 ### 5.8 CPU inference speed
 
@@ -400,7 +400,7 @@ The authors explicitly state that SEPDNet's single detection head is suited to d
 
 ### Critical observations based on the paper
 
-The evaluation is limited to one dataset from one source and a training/validation split of 555/138 samples; the paper does not report an independent test set, cross-dataset evaluation, production-line trial or external replication. The description of data annotation, split construction, image resizing/letterboxing, complete augmentation policy and several training hyperparameters is insufficient for fully independent reproduction. The primary comparison is performed with an RTX 4090-based environment, while the CPU results show that a small parameter count alone does not guarantee efficient CPU deployment. Although the authors describe the dataset as approximately balanced, the paper does not provide a detailed split-wise class-count table or statistical uncertainty estimates such as repeated-run standard deviations for detection metrics. FPS is said to be averaged over five experiments, but the paper does not provide variability or confidence intervals, and the hardware/timing details for the main FPS column are less explicit than the CPU table. Finally, Table 4 shows that YOLOv3-tiny has a higher reported FPS (250.00) than SEPDNet (204.08), so SEPDNet should not be characterized as the fastest of all evaluated methods. These are review observations about the reported evidence, not limitations explicitly listed by the authors.
+The evaluation is limited to one dataset from one source and a training/validation split of 555/138 samples; the paper does not report an independent test set, cross-dataset evaluation, production-line trial or external replication. The description of data annotation, split construction, image resizing/letterboxing, complete augmentation policy and several training hyperparameters is insufficient for fully independent reproduction. The primary comparison is performed with an RTX 4090-based environment, while the CPU results show that a small parameter count alone does not guarantee efficient CPU deployment. Although the authors describe the training-set instance counts as approximately balanced (Figure 4, p. 5), the paper does not provide a detailed split-wise class-count table or statistical uncertainty estimates such as repeated-run standard deviations for detection metrics. FPS is said to be averaged over five experiments, but the paper does not provide variability or confidence intervals, and the hardware/timing details for the main FPS column are less explicit than the CPU table. In addition, the Table 5 YOLOv8s overall value (44.7%) conflicts with the Table 4 value (48.1%); the paper provides no explanation. Finally, Table 4 shows that YOLOv3-tiny has a higher reported FPS (250.00) than SEPDNet (204.08), so SEPDNet should not be characterized as the fastest of all evaluated methods. These are review observations about the reported evidence, not limitations explicitly listed by the authors.
 
 ---
 
@@ -484,13 +484,13 @@ Its evidence is nevertheless bounded. The experiment uses one dataset, one train
 | 2-3 | Related work, detector context, small-object challenges and design motivation |
 | 4 | Dataset source, split counts, classes, example resolutions and defect-size observation |
 | 5 | Dataset class-count and target-distribution figures; transition to network design |
-| 6-7 | SEPDNet architecture, downsampling, FPN, single head, RepConv and module diagrams |
+| 6-7 | SEPDNet architecture, downsampling, FPN, single head, RepConv and module diagrams; includes figure-caption/cross-reference inconsistencies |
 | 8 | RepBottleneck, evaluation metrics, hardware/software environment and training configuration |
 | 9 | Head, neck and backbone ablation tables and discussion |
-| 10 | Main YOLO comparison, validation training curves and per-class mAP table |
+| 10 | Main YOLO comparison, validation training curves and per-class mAP table; Table 5 contains an unexplained YOLOv8s overall-value discrepancy relative to Table 4 |
 | 11 | CPU FPS table, confusion matrix and conclusion |
 | 12 | Precision-recall plots, author-acknowledged limitations and code availability |
-| 13 | Qualitative prediction figure, dataset availability and publication dates |
+| 13 | Qualitative prediction figure, dataset availability and received/accepted dates |
 | 14-15 | References, author contributions, declarations and licence |
 
 ### Bibliographic reference
