@@ -10,7 +10,7 @@
 
 ## 1. Project overview
 
-The project aims to develop a PCB inspection framework that goes beyond locating and classifying visible defects. It will combine known-defect detection with an unsupervised pathway for highlighting previously unseen visual irregularities, then examine each flagged region in the context of nearby PCB structures.
+The project aims to develop a PCB inspection framework that goes beyond locating and classifying visible defects. It proposes a known-defect pathway and, subject to normal-data feasibility, an unsupervised pathway for highlighting previously unseen visual irregularities. Each candidate region is then examined in the context of nearby PCB structures.
 
 The central research direction is **Region-Conditioned Structural Impact Analysis (RCSIA)**. Instead of treating a defect crop in isolation, RCSIA will build a local structural context around the region—such as nearby traces, copper regions, pads and holes—and estimate what structural properties may be affected.
 
@@ -130,7 +130,9 @@ The final board-level decision is an aggregation of region-level findings; it mu
 - Convert to the colour format expected by the model.
 - Preserve the original image and original width/height.
 - Apply model-specific resizing and normalisation.
+- For geometry-sensitive analysis, preserve aspect ratio and use padding/letterboxing where compatible with the model; record the exact transform.
 - Maintain exact coordinate transforms between resized images, model outputs, crops and original image coordinates.
+- Perform geometric measurements in original-image coordinates wherever possible. Convert pixel measurements to physical units only when a calibrated scale or design data is available.
 - Reject invalid or unsupported inputs with clear errors.
 
 **Output**
@@ -175,7 +177,7 @@ The current implementation loads model metadata and weights, performs inference,
 - Duplicate/overlapping box handling.
 - Performance on images and boards not seen during training.
 
-The existing inference threshold and resize configuration should be treated as current implementation settings, not assumed to be optimal research settings.
+The existing inference threshold and resize configuration should be treated as current implementation settings, not assumed to be optimal research settings. Verify whether the implementation distorts aspect ratio; any distortion or coordinate transform must be accounted for before using detections for geometric measurements.
 
 ### 4.3 Unknown-anomaly detection pathway
 
@@ -216,7 +218,7 @@ Each region should contain:
 - `image_id`
 - `model_versions`
 
-Overlapping candidates from the two pathways should be associated using a documented spatial matching rule, such as IoU plus a distance criterion. The matching rule must be evaluated; do not merge two regions solely because their boxes overlap slightly.
+Overlapping candidates from the two pathways should be associated using a documented spatial matching rule, such as IoU plus a distance criterion. The matching rule must be evaluated; do not merge two regions solely because their boxes overlap slightly. Preserve unmatched candidates from either pathway as independent regions: a detector-only candidate and an anomaly-only candidate remain eligible for downstream analysis.
 
 ### 4.5 CGCV — Confidence-Gated Cross-Verification
 
@@ -225,11 +227,11 @@ Overlapping candidates from the two pathways should be associated using a docume
 CGCV should operate at region level, not only at whole-image level.
 
 **Proposed processing**
-1. Associate overlapping or spatially corresponding candidates from both pathways.
-2. Compare the known detector confidence and anomaly evidence.
-3. Evaluate whether the two pathways support, disagree about, or provide incomplete evidence for the region.
-4. Assign a verification state and a routing priority.
-5. Preserve both original pathway outputs for auditability.
+1. Associate spatially corresponding candidates using a validation-selected rule (for example, IoU and/or centroid distance).
+2. Retain unmatched detector candidates and unmatched anomaly candidates as independent regions; absence of evidence from the other pathway is not a veto.
+3. Calibrate or otherwise validate the detector confidence and anomaly score separately before comparing them. Do not directly add raw scores from different models.
+4. Evaluate support, disagreement and missing evidence for each region.
+5. Assign a verification state and routing priority while preserving both original pathway outputs and the association decision for auditability.
 
 **Initial conceptual outcomes**
 
@@ -265,13 +267,31 @@ This is the main research module and should be designed as a reproducible comput
 - Optional reference layout, Gerber/ODB++, netlist or schematic when available.
 
 **Proposed processing**
-1. **Context-window construction:** Expand the region bounding box by a configurable margin, clip it to image boundaries and retain the transform to original coordinates.
+1. **Context-window construction:** Expand the region bounding box by a configurable margin, clip it to image boundaries and retain the transform to original coordinates. Keep both the defect crop and the larger context crop.
 2. **Local structure extraction:** Identify or segment visible traces, copper regions, pads and holes in the context window. Select classical image processing, learned segmentation or hybrid methods only after a dataset feasibility test.
-3. **Region-to-structure association:** Determine which extracted structures intersect, approach or lie within a defined neighbourhood of the flagged region.
-4. **Feature measurement:** Compute measurable properties appropriate to the available image quality.
+3. **Region-to-structure association:** Determine which extracted structures intersect, approach or lie within a defined neighbourhood of the flagged region. Store the association rule and confidence.
+4. **Feature measurement:** Compute measurable properties appropriate to the available image quality, with pixel coordinates, units and measurement confidence.
 5. **Relationship encoding:** Represent spatial relationships between the candidate region and nearby structures.
-6. **Impact assessment:** Convert measurements and relationships into a transparent region-level assessment with confidence and evidence.
-7. **Evidence packaging:** Store the original crop, context crop, overlays, measurements, method version and limitations.
+6. **Structural evidence assessment:** Compare the observed local structure and relationships with an appropriate reference. A reference may be a validated design/layout file, a matched normal region from the same board design, or an explicitly annotated baseline. Do not interpret a merely nearby structure as damaged.
+7. **Impact assessment:** Produce a transparent evidence-based assessment. A categorical or numerical impact score must only be introduced after its target, formula and ground-truth protocol are defined and validated.
+8. **Evidence packaging:** Store the original crop, context crop, overlays, measurements, reference source, method version, uncertainty and limitations.
+
+**Operational separation between RCSIA and the agents**
+
+RCSIA performs the shared computational work: context extraction, structure detection/segmentation, region-to-structure association, common geometric measurements and relationship construction. It returns a structured region-context record.
+
+The specialist agents consume that record and perform domain-specific interpretation and verification. They should not independently repeat the same structure extraction or measurements unless a separately evaluated specialist method requires it. This separation avoids duplicated processing and makes the central method independently testable.
+
+**Initial RCSIA record**
+- Region identifier and original-image bounding box.
+- Context-window coordinates and image references.
+- Detected structures with type, geometry and extraction confidence.
+- Region-to-structure associations and relationship attributes.
+- Measurements with units, coordinate system and uncertainty.
+- Reference source (if any) and comparison result.
+- Evidence-backed observations, unresolved questions and human-review flag.
+
+**Important:** If no reference layout, normal template or structural ground truth exists, RCSIA can still extract and describe local structural evidence, but it cannot reliably conclude that a measurement is abnormal or that a structure has been damaged. In that case, report the measured context and uncertainty rather than claiming a validated impact score.
 
 **Candidate measurable features**
 
@@ -310,7 +330,9 @@ This graph is a possible internal representation for RCSIA. A graph alone is not
 
 ### 4.7 Adaptive specialist agent analysis
 
-The specialist agents consume the RCSIA region context and evidence. Their role is to perform focused analysis and return structured findings—not to independently invent a defect label or produce unsupported engineering conclusions.
+The specialist agents consume the shared RCSIA region-context record. RCSIA owns common image processing and geometric feature extraction; agents own domain-specific interpretation, checks and evidence-backed conclusions. Agents must not duplicate the same extraction pipeline or silently replace measured values. Each finding must cite the relevant region and structural-evidence identifiers.
+
+Their role is to perform focused analysis and return structured findings—not to independently invent a defect label or produce unsupported engineering conclusions.
 
 #### A. Trace and Connectivity Agent
 
@@ -433,10 +455,11 @@ Before implementing new models, produce a dataset audit containing:
 
 | Requirement | If available | If unavailable |
 |---|---|---|
-| Normal PCB images | Train/f fit an unsupervised anomaly pathway | Collect/curate normal examples before proceeding |
-| Structural masks/labels | Train and quantitatively evaluate structure extraction | Begin with carefully validated classical/hybrid extraction; annotate a subset |
-| Layout/netlist data | Verify true connectivity and design-level relationships | Restrict claims to visible geometry and apparent continuity |
-| Impact ground truth | Train/evaluate impact categories | Report measured structural evidence; do not claim validated impact prediction |
+| Normal PCB images per board design | Fit an unsupervised anomaly pathway and validate false alarms on held-out normal boards | Do not assume the anomaly pathway is feasible; collect/curate representative normal examples first |
+| Structural masks/labels | Train and quantitatively evaluate structure extraction | Annotate a representative subset; prototype classical/hybrid extraction and report its limitations |
+| Layout/netlist data | Verify electrical connectivity and design-level relationships | Restrict claims to visible geometry and apparent trace continuity |
+| Impact ground truth or expert-reviewed criteria | Evaluate an explicitly defined impact assessment | Report structural measurements/relationships only; do not claim validated impact prediction |
+| Calibrated image scale/design geometry | Report physical dimensions where the calibration is valid | Report pixel measurements only; do not label pixels as millimetres |
 | Multiple board designs | Evaluate cross-design generalisation | Explicitly limit conclusions to represented board types |
 
 ### 5.3 Data splitting
@@ -465,7 +488,7 @@ Evaluate the existing Swin Transformer + FPN + Faster R-CNN detector.
 
 ### Experiment 2 — Unsupervised anomaly pathway
 
-Train/f fit the selected anomaly method using normal training images.
+Train/fit the selected anomaly method using normal training images.
 
 **Metrics**
 - Image-level AUROC/AP where labels support it.
@@ -513,14 +536,23 @@ Possible baselines:
 - Context-window measurements without relationship modelling.
 - Full RCSIA with structural relationships.
 
-**Possible evaluation targets**
-- Structural attribute prediction, if labels can be created.
-- Impact category prediction, only if reliable ground truth can be obtained.
-- Agreement with expert inspection on a labelled subset.
-- Measurement error and relationship-detection quality.
-- Evidence completeness and uncertainty calibration.
+**Evaluation protocol (define before model development)**
+1. Define the unit of evaluation as a candidate region with a fixed context window.
+2. Create a manually reviewed subset with structure annotations and measurements for the features the image can reliably support.
+3. Record annotation guidance, coordinate conventions, pixel scale/calibration (if any), and reviewer agreement.
+4. Establish the reference used to judge a measurement: design file, matched normal region, expert annotation or another explicitly described source.
+5. Compare the following variants: defect crop only; context crop without explicit relationships; context plus measured relationships; full RCSIA.
+6. Report extraction/measurement error and uncertainty. Evaluate an impact category only if expert-reviewed ground-truth labels and a reproducible label protocol are available.
 
-The target label and ground-truth protocol must be defined before training. If reliable impact labels cannot be collected, evaluate the module as a structural evidence extraction/assessment system rather than claiming predictive functional-impact accuracy.
+**Possible evaluation targets**
+- Structural attribute extraction accuracy.
+- Measurement error for supported geometric features.
+- Relationship detection precision/recall/F1.
+- Agreement with expert inspection on a labelled subset.
+- Evidence completeness and uncertainty calibration.
+- Impact-category performance only where reliable ground truth exists.
+
+If reliable impact labels cannot be collected, evaluate RCSIA as a structural evidence extraction and assessment method. Do not claim predictive functional-impact accuracy.
 
 ### Experiment 6 — Specialist routing and agents
 
@@ -663,7 +695,7 @@ The repository already has a FastAPI backend, a LangGraph orchestration layer, d
 | `Source Codes/demo/backend/orchestration/graph.py` | Current detection → parallel specialist fan-out → aggregation → supervisor flow |
 | `Source Codes/demo/backend/orchestration/state.py` | Current LangGraph state definition |
 
-The current graph sends detections to all four existing agents in parallel, including a board-assessment agent. This is not yet the proposed per-region CGCV and adaptive specialist-routing workflow.
+The current graph sends detections to all four existing agents in parallel, including a board-assessment agent. This is not yet the proposed per-region CGCV and adaptive specialist-routing workflow. The target design should keep image-level preprocessing and parallel model inference separate from region-level processing. For each region, fan out only to the relevant specialist agents, then join all required outputs by region identifier. Use a reducer or keyed result map that merges distinct region/agent results without one parallel task overwriting another. A board-level assessment should run after region findings have been collected, not as an indistinguishable peer of every region specialist.
 
 ### 8.2 Suggested target module layout
 
@@ -719,7 +751,7 @@ flowchart TD
     L --> E([END])
 ```
 
-The diagram is conceptual. In implementation, use stable `region_id` keys and LangGraph reducers/aggregation that safely merge concurrent results. A region can be routed to multiple agents; the graph must wait for the required agent results before finalising that region.
+The diagram is conceptual. In implementation, use stable region identifiers and LangGraph reducers/aggregation that safely merge concurrent results. A region can be routed to multiple agents; the graph must wait for the required agent results before finalising that region. Regions with no reliable structural evidence should bypass specialist conclusions and enter a review-required state. The board-level assessment runs after all region branches have joined.
 
 ### 8.4 Suggested region state
 
@@ -815,11 +847,13 @@ These are planned deliverables, not completed results.
 
 The next work should be done in this order:
 
-1. **Audit the dataset and annotations.** This is the most important dependency because it determines whether the anomaly pathway and structural analysis can be trained and evaluated.
-2. **Freeze the region data contract.** Define IDs, original-image coordinates, pathway evidence and uncertainty.
-3. **Stabilise the existing SwinV2 detector.** Establish a reliable baseline before changing orchestration.
-4. **Prototype structural extraction on a small annotated subset.** Verify whether traces, copper, pads and holes can be measured at the available resolution.
-5. **Decide the exact RCSIA target and evaluation protocol.** Do not implement an impact classifier before defining defensible ground truth.
-6. **Only then formalise CGCV and adaptive routing**, followed by the full LangGraph refactor.
+1. **Audit the dataset and annotations.** Establish board identities, normal-image availability, annotation types, image dimensions and available structural/layout ground truth.
+2. **Run an RCSIA feasibility prototype early.** On a small, representative and manually reviewed subset, test context extraction, trace/copper/pad/hole extraction and geometric measurement reliability. This is a feasibility experiment, not a claim of completed impact prediction.
+3. **Freeze the common region data contract.** Define stable IDs, original-image coordinates, source-pathway evidence, uncertainty and evidence references.
+4. **Stabilise the existing SwinV2 detector.** Establish a reproducible known-defect baseline and verify aspect-ratio handling and coordinate transforms.
+5. **Decide the exact RCSIA target and evaluation protocol.** Define what can be measured, what reference is available and whether expert-reviewed impact labels can be obtained. Do not implement an impact classifier before defining defensible ground truth.
+6. **Implement the anomaly pathway only if normal-data feasibility is established.**
+7. **Formalise CGCV and adaptive routing**, then refactor the LangGraph workflow around region-level state and safe fan-in.
+8. **Complete evidence fusion, reporting, frontend integration and ablation studies.**
 
 **First implementation milestone:** Produce a small end-to-end prototype on a few representative PCB images that displays (a) known detections, (b) anomaly candidates if available, (c) one region's context crop, (d) extracted structural measurements and (e) a traceable region-level assessment. This will test the central idea before investing in the complete multi-agent workflow.
