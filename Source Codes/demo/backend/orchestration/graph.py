@@ -44,7 +44,12 @@ def build_inspection_graph(
     def analysis_node(agent, findings_key, metric):
         def run(state: PCBInspectionState):
             started = time.perf_counter()
-            findings = agent.inspect(state["image"], state["detections"])
+            findings = agent.inspect(
+                state["image"],
+                state.get("detections", []),
+                region_candidates=state.get("region_candidates"),
+                region_contexts=state.get("region_contexts"),
+            )
             total = time.perf_counter() - started
             visualization = findings.get("visualization_duration_s", 0.0)
             analysis = max(0.0, total - visualization)
