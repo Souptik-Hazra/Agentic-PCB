@@ -43,7 +43,7 @@ class HoleEdgeIntegrityAgent(BaseAgent):
         filtered = self.get_detections(image, detections, region_candidates)
         evidence = []
         crops = []
-        confirmed_count = 0
+        measured_count = 0
         opencv_image = image.copy()
         if not filtered:
             height, width = image.shape[:2]
@@ -60,23 +60,11 @@ class HoleEdgeIntegrityAgent(BaseAgent):
             if roi_evidence is not None:
                 shapes = roi_evidence.get("contours", [])
 
-                if detection["class_name"] == "Missing_hole":
-                    # Check if a drill hole circle is actually present
-                    has_circular_hole = any(
-                        s["circularity"] > 0.45 and s["area"] > 15.0 for s in shapes
-                    )
-                    if has_circular_hole:
-                        status = "FALSE_POSITIVE (Drill aperture verified present by OpenCV)"
-                    else:
-                        status = "CANDIDATE (Aperture absence requires pad/hole reference verification)"
-                        confirmed_count += 1
-                else:  # Mouse_bite
-                    has_irregular_edge = any(s["circularity"] < 0.4 and s["area"] > 8.0 for s in shapes)
-                    if has_irregular_edge:
-                        status = "CANDIDATE (Irregular edge geometry requires board-edge reference verification)"
-                        confirmed_count += 1
-                    else:
-                        status = "SUSPICIOUS (Minor board edge variance)"
+                status = (
+                    "CANDIDATE (Contour shape measurements recorded; hole/pad identity "
+                    "or board-edge deviation requires a design/reference comparison)"
+                )
+                measured_count += 1
 
                 detection["verification"] = status
                 evidence.append({
@@ -94,11 +82,11 @@ class HoleEdgeIntegrityAgent(BaseAgent):
                 })
 
         if not filtered:
-            analysis = "No hole or edge integrity defects (Missing Holes or Mouse Bites) were detected."
+            analysis = "No Missing_hole or Mouse_bite candidates were routed to the hole/edge specialist."
         else:
             analysis = (
-                f"OpenCV circularity and edge profiling measured {confirmed_count} of {len(filtered)} hole/edge defects. "
-                f"Active verification checks drill apertures and panel breakout margins."
+                f"OpenCV circularity and edge profiling measured {measured_count} of {len(filtered)} hole/edge candidate(s). "
+                f"Image contours alone do not verify a missing drill aperture or board-edge damage."
             )
 
         return self.build_findings(
