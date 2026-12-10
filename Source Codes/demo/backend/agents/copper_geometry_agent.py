@@ -40,8 +40,8 @@ class CopperGeometryAgent(BaseAgent):
 
         return {"contour_count": len(shapes), "contours": shapes}
 
-    def inspect(self, image, detections=None):
-        filtered = self.get_detections(image, detections)
+    def inspect(self, image, detections=None, region_candidates=None, region_contexts=None):
+        filtered = self.get_detections(image, detections, region_candidates)
         evidence = []
         crops = []
         confirmed_count = 0
@@ -65,10 +65,10 @@ class CopperGeometryAgent(BaseAgent):
                 if max_area < 5.0:
                     status = "LOW_RISK (Minor copper roughness < 5px)"
                 elif detection["class_name"] == "Spur":
-                    status = "CONFIRMED (Copper spur protrusion on trace margin)"
+                    status = "CANDIDATE (Contour geometry requires structural/reference verification)"
                     confirmed_count += 1
                 else:  # Spurious_copper
-                    status = "CONFIRMED (Isolated residual copper island on substrate)"
+                    status = "CANDIDATE (Contour geometry alone cannot establish isolated copper)"
                     confirmed_count += 1
 
                 detection["verification"] = status
@@ -90,10 +90,11 @@ class CopperGeometryAgent(BaseAgent):
             analysis = "No copper geometry defects (Spurs or Spurious Copper) were detected."
         else:
             analysis = (
-                f"OpenCV contour morphology verified {confirmed_count} of {len(filtered)} copper defects. "
+                f"OpenCV contour morphology measured {confirmed_count} of {len(filtered)} copper defects. "
                 f"Active verification identifies residual copper etching artifacts and trace margin protrusions."
             )
 
         return self.build_findings(
-            image, filtered, evidence, analysis, crops=crops, opencv_image=opencv_image
+            image, filtered, evidence, analysis, crops=crops, opencv_image=opencv_image,
+            region_contexts=self.select_region_contexts(filtered, region_contexts),
         )
