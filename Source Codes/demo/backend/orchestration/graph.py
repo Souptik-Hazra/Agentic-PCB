@@ -3,6 +3,7 @@ from langgraph.graph import END, START, StateGraph
 from backend.agents.supervisor import SupervisorAgent
 from backend.services.report_service import MAX_LLM_REQUESTS_PER_INSPECTION
 from backend.orchestration.state import PCBInspectionState
+from backend.services.region_analysis_service import RegionAnalysisService
 
 def build_inspection_graph(
     detector,
@@ -12,8 +13,10 @@ def build_inspection_graph(
     board_agent,
     report_service=None,
     supervisor=None,
+    region_analysis_service=None,
 ):
     supervisor = supervisor or SupervisorAgent()
+    region_analysis_service = region_analysis_service or RegionAnalysisService()
 
     def detect(state: PCBInspectionState):
         started = time.perf_counter()
@@ -21,6 +24,22 @@ def build_inspection_graph(
         duration = time.perf_counter() - started
         print(f"[performance] detector_inference={duration:.3f}s")
         return {"detections": detections, "performance": {"detector_inference_s": duration}}
+
+    def analyse_regions(state: PCBInspectionState):
+        started = time.perf_counter()
+        result = region_analysis_service.analyse(
+            state["image"],
+            state.get("detections", []),
+            state.get("anomaly_candidates"),
+        )
+        duration = time.perf_counter() - started
+        print(f"[performance] region_analysis={duration:.3f}s")
+        return {
+            "region_candidates": result["candidates"],
+            "region_contexts": result["region_contexts"],
+            "cgcv_summary": result["summary"],
+            "performance": {"region_analysis_s": duration},
+        }
 
     def analysis_node(agent, findings_key, metric):
         def run(state: PCBInspectionState):
@@ -95,6 +114,7 @@ def build_inspection_graph(
 
     # Nodes
     workflow.add_node("detect", detect)
+    workflow.add_node("region_analysis", analyse_regions)
     workflow.add_node("trace_analysis", analysis_node(trace_agent, "trace_findings", "trace_integrity"))
     workflow.add_node("copper_analysis", analysis_node(copper_agent, "copper_findings", "copper_geometry"))
     workflow.add_node(
@@ -111,10 +131,11 @@ def build_inspection_graph(
     workflow.add_edge(START, "detect")
 
     # Fan-out: All 4 specialist agents execute concurrently in parallel
-    workflow.add_edge("detect", "trace_analysis")
-    workflow.add_edge("detect", "copper_analysis")
-    workflow.add_edge("detect", "hole_edge_analysis")
-    workflow.add_edge("detect", "board_analysis")
+    workflow.add_edge("detect", "region_analysis")
+    workflow.add_edge("region_analysis", "trace_analysis")
+    workflow.add_edge("region_analysis", "copper_analysis")
+    workflow.add_edge("region_analysis", "hole_edge_analysis")
+    workflow.add_edge("region_analysis", "board_analysis")
 
     # Fan-in: Wait for all 4 parallel agents to complete
     workflow.add_edge("trace_analysis", "aggregate_specialists")
