@@ -51,3 +51,36 @@ def test_report_validation_handles_missing_visual_validation_list():
 
     assert result["final_report"]["report_source"] == "fallback"
     assert result["validation_feedback"] is None
+
+
+def test_report_validation_indexes_region_candidates_and_casefolds_crop_ids():
+    supervisor = SupervisorAgent()
+    state = {
+        "final_report": {
+            "report_source": "gemini",
+            "report": {
+                "executive_summary": "Summary",
+                "visual_validation": [{
+                    "id": "ANOM_001",
+                    "class": "Unclassified anomaly",
+                    "status": "Inconclusive",
+                    "observation": "Insufficient visual evidence.",
+                }],
+                "root_causes": [],
+                "actionable_recommendations": [],
+            },
+        },
+        "region_candidates": [{
+            "region_id": "anom_001",
+            "class_name": None,
+            "verification_state": "anomaly_only_candidate",
+        }],
+        "report_attached_crop_ids": ["anom_001"],
+        "retry_count": 0,
+    }
+
+    result = supervisor.validate_report(state)
+
+    assert result["validation_feedback"] is None
+    assert result.get("final_report") is None
+    assert state["final_report"]["report"]["visual_validation"][0]["id"] == "anom_001"
