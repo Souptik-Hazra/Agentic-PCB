@@ -44,3 +44,16 @@ Bump **both** `PCB_MODEL_CACHE_VERSION` and `VITE_PCB_MODEL_CACHE_VERSION` toget
 - Redis is not durable storage and must not be treated as the authoritative inspection history.
 - Redis failure never substitutes a cached or fabricated result; it falls back to a fresh inspection.
 - Do not expose Redis publicly. Use authentication and network restrictions in deployed environments.
+
+## Tests
+
+From the repository root:
+
+```bash
+cd src
+npm test
+cd ../"Source Codes/demo"
+python -m pytest backend/tests/test_cache_service.py -q
+```
+
+The frontend tests use Node's built-in test runner; the backend tests use pytest and a fake Redis client, so they do not require a running Redis server.
