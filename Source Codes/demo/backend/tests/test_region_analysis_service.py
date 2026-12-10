@@ -93,3 +93,31 @@ def test_context_window_is_clipped_to_image_bounds():
     assert context_box[1] == 0
     assert context_box[2] <= 60
     assert context_box[3] <= 50
+
+
+@pytest.mark.parametrize("confidence", [float("nan"), float("inf"), -0.1, 1.1])
+def test_invalid_detector_confidence_is_rejected(confidence):
+    service = RegionAnalysisService()
+    with pytest.raises(ValueError, match="Invalid detector confidence"):
+        service.build_candidates([{
+            "detection_id": "det_invalid",
+            "confidence": confidence,
+            "bbox": [1, 1, 5, 5],
+        }])
+
+
+@pytest.mark.parametrize("score", [float("nan"), float("inf"), -0.1])
+def test_invalid_anomaly_score_is_rejected(score):
+    service = RegionAnalysisService()
+    with pytest.raises(ValueError, match="Invalid anomaly score"):
+        service.build_candidates([], [{
+            "region_id": "anom_invalid",
+            "anomaly_score": score,
+            "bbox": [1, 1, 5, 5],
+        }])
+
+
+def test_empty_image_dimensions_are_rejected():
+    service = RegionAnalysisService()
+    with pytest.raises(ValueError, match="dimensions must be positive"):
+        service.analyse(np.zeros((0, 10, 3), dtype=np.uint8), [])
