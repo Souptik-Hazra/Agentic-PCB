@@ -17,6 +17,9 @@ class FakeRedis:
         self.expirations[key] = ex
         return True
 
+    def delete(self, key):
+        return self.values.pop(key, None) is not None
+
     def eval(self, script, key_count, key, token):
         self.eval_calls.append((key, token))
         if self.values.get(key) == token:
@@ -44,6 +47,23 @@ def test_oversized_result_is_not_cached():
     cache = make_cache(max_bytes=8)
     assert not cache.set_json("large", {"payload": "too large"})
     assert cache.get_json("large") is None
+    assert cache.enabled
+
+
+def test_unserializable_result_is_skipped_without_disabling_redis():
+    cache = make_cache()
+    assert not cache.set_json("bad", {"value": object()})
+    assert cache.enabled
+    assert cache.set_json("good", {"ok": True})
+
+
+def test_malformed_json_is_removed_and_treated_as_a_miss():
+    cache = make_cache()
+    cache.client.values["corrupt"] = "{not-json"
+    assert cache.get_json("corrupt") is None
+    assert "corrupt" not in cache.client.values
+    assert cache.enabled
+    assert cache.set_json("healthy", {"ok": True})
 
 
 def test_lock_is_exclusive_and_owner_releases_it():
