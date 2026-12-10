@@ -7,7 +7,7 @@ class BoardAssessmentAgent(BaseAgent):
     AGENT_NAME = "Board Assessment Agent"
 
     def inspect(self, image, detections=None, region_candidates=None, region_contexts=None):
-        filtered = self.get_detections(image, detections, region_candidates)
+        filtered = self.get_detections(image, detections, region_candidates, include_unclassified=True)
         height, width = image.shape[:2]
         regions = Counter()
         crops = []
