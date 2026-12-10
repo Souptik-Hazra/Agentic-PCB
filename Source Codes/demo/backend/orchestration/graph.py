@@ -15,6 +15,7 @@ def build_inspection_graph(
     report_service=None,
     supervisor=None,
     region_analysis_service=None,
+    anomaly_service=None,
 ):
     supervisor = supervisor or SupervisorAgent()
     region_analysis_service = region_analysis_service or RegionAnalysisService()
@@ -23,8 +24,34 @@ def build_inspection_graph(
         started = time.perf_counter()
         detections = detector.predict(state["image"], threshold=state.get("threshold"))
         duration = time.perf_counter() - started
-        print(f"[performance] detector_inference={duration:.3f}s")
-        return {"detections": detections, "performance": {"detector_inference_s": duration}}
+        anomaly_candidates = []
+        anomaly_metadata = {"status": "disabled_no_checkpoint"}
+        anomaly_duration = 0.0
+        if anomaly_service is not None:
+            anomaly_started = time.perf_counter()
+            anomaly_result = anomaly_service.predict(state["image"])
+            anomaly_candidates = anomaly_result.get("candidates", [])
+            anomaly_metadata = {
+                "status": "available",
+                "model": anomaly_result.get("model"),
+                "threshold": anomaly_result.get("threshold"),
+                "score_semantics": anomaly_result.get("score_semantics"),
+                "candidate_count": len(anomaly_candidates),
+            }
+            anomaly_duration = time.perf_counter() - anomaly_started
+        print(
+            f"[performance] detector_inference={duration:.3f}s "
+            f"anomaly_inference={anomaly_duration:.3f}s"
+        )
+        return {
+            "detections": detections,
+            "anomaly_candidates": anomaly_candidates,
+            "anomaly_metadata": anomaly_metadata,
+            "performance": {
+                "detector_inference_s": duration,
+                "anomaly_inference_s": anomaly_duration,
+            },
+        }
 
     def analyse_regions(state: PCBInspectionState):
         started = time.perf_counter()
