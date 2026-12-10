@@ -1,0 +1,93 @@
+import numpy as np
+import pytest
+
+from backend.services.region_analysis_service import RegionAnalysisService
+
+
+def test_detector_only_candidate_is_retained():
+    service = RegionAnalysisService()
+    result = service.analyse(
+        np.zeros((100, 120, 3), dtype=np.uint8),
+        [{
+            "detection_id": "det_001",
+            "class_id": 1,
+            "class_name": "Missing_hole",
+            "confidence": 0.91,
+            "bbox": [20, 25, 40, 45],
+        }],
+    )
+
+    assert len(result["candidates"]) == 1
+    assert result["candidates"][0]["verification_state"] == "detector_only_candidate"
+    assert result["region_contexts"][0]["region_id"] == "det_001"
+    assert result["region_contexts"][0]["context_crop"].size > 0
+
+
+def test_overlapping_pathway_candidates_are_associated_not_score_fused():
+    service = RegionAnalysisService(match_iou_threshold=0.3)
+    candidates = service.build_candidates(
+        [{
+            "detection_id": "det_001",
+            "class_id": 1,
+            "class_name": "Short",
+            "confidence": 0.88,
+            "bbox": [10, 10, 40, 40],
+        }],
+        [{
+            "region_id": "anom_001",
+            "anomaly_score": 0.97,
+            "bbox": [12, 12, 39, 39],
+        }],
+    )
+
+    result = service.apply_cgcv(candidates)
+
+    assert len(result) == 2
+    assert all(item["verification_state"] == "corroborated_candidate" for item in result)
+    assert result[0]["detector_confidence"] == 0.88
+    assert result[1]["anomaly_score"] == 0.97
+    assert "combined_score" not in result[0]
+
+
+def test_unmatched_anomaly_candidate_is_retained():
+    service = RegionAnalysisService()
+    candidates = service.build_candidates(
+        [],
+        [{"region_id": "anom_001", "anomaly_score": 0.9, "bbox": [70, 70, 90, 90]}],
+    )
+
+    result = service.apply_cgcv(candidates)
+
+    assert len(result) == 1
+    assert result[0]["verification_state"] == "anomaly_only_candidate"
+
+
+def test_invalid_bbox_is_rejected():
+    service = RegionAnalysisService()
+    with pytest.raises(ValueError, match="positive width and height"):
+        service.build_candidates([{
+            "detection_id": "det_bad",
+            "confidence": 0.5,
+            "bbox": [10, 10, 10, 20],
+        }])
+
+
+def test_context_window_is_clipped_to_image_bounds():
+    service = RegionAnalysisService(context_scale=3.0)
+    image = np.zeros((50, 60, 3), dtype=np.uint8)
+    result = service.analyse(
+        image,
+        [{
+            "detection_id": "det_edge",
+            "class_id": 1,
+            "class_name": "Mouse_bite",
+            "confidence": 0.8,
+            "bbox": [0, 0, 8, 8],
+        }],
+    )
+
+    context_box = result["region_contexts"][0]["context_bbox_xyxy"]
+    assert context_box[0] == 0
+    assert context_box[1] == 0
+    assert context_box[2] <= 60
+    assert context_box[3] <= 50
