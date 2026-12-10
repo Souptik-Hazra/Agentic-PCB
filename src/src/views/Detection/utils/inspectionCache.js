@@ -1,6 +1,7 @@
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 10;
 const inspectionCache = new Map();
+const MODEL_CACHE_VERSION = import.meta.env.VITE_PCB_MODEL_CACHE_VERSION || 'v1';
 
 export async function createInspectionCacheKey(file, threshold) {
   if (!file || !globalThis.crypto?.subtle) return null;
@@ -11,7 +12,7 @@ export async function createInspectionCacheKey(file, threshold) {
     value.toString(16).padStart(2, '0')
   ).join('');
 
-  return `pcb-inspection:${hash}:threshold=${Number(threshold).toFixed(2)}`;
+  return `pcb-inspection:${MODEL_CACHE_VERSION}:${hash}:threshold=${Number(threshold).toFixed(2)}`;
 }
 
 export function getCachedInspection(key) {
