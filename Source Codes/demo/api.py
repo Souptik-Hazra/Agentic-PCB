@@ -163,10 +163,13 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
 
             lock_token = cache.acquire_lock(lock_key)
             if cache.enabled and lock_token is None:
-                cached_events = cache.wait_for_json(cache_key, timeout_seconds=60.0)
+                cached_events = cache.wait_for_json(cache_key, timeout_seconds=120.0)
                 if isinstance(cached_events, list):
                     yield from replay(cached_events)
                     return
+                # The original worker may have failed or its lock may have expired.
+                # Retry once before proceeding with an uncached inspection.
+                lock_token = cache.acquire_lock(lock_key)
 
             service = get_service()
             for update in service.full_graph.stream(
@@ -212,14 +215,14 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                             completion_sent = True
                             yield emit("complete", {
                                 "final_report": final_report,
-                                "performance": performance,
+                                "performance": {**performance, "cache_hit": False},
                             })
 
             if not completion_sent:
                 performance["total_inspection_s"] = time.perf_counter() - started
                 yield emit("complete", {
                     "final_report": final_report,
-                    "performance": performance,
+                    "performance": {**performance, "cache_hit": False},
                 })
 
             if cache_events and cache_events[-1]["event"] == "complete":
