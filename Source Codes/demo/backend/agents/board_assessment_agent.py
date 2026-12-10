@@ -6,8 +6,8 @@ class BoardAssessmentAgent(BaseAgent):
     TARGET_CLASSES = {"Missing_hole", "Mouse_bite", "Open_circuit", "Short", "Spur", "Spurious_copper"}
     AGENT_NAME = "Board Assessment Agent"
 
-    def inspect(self, image, detections=None):
-        filtered = self.get_detections(image, detections)
+    def inspect(self, image, detections=None, region_candidates=None, region_contexts=None):
+        filtered = self.get_detections(image, detections, region_candidates)
         height, width = image.shape[:2]
         regions = Counter()
         crops = []
@@ -43,4 +43,5 @@ class BoardAssessmentAgent(BaseAgent):
                 f"Cluster distribution indicates localized manufacturing exposure."
             )
 
-        return self.build_findings(image, filtered, evidence, analysis, crops=crops)
+        return self.build_findings(image, filtered, evidence, analysis, crops=crops,
+                                  region_contexts=self.select_region_contexts(filtered, region_contexts))
