@@ -153,11 +153,65 @@ class RegionAnalysisService:
             minLineLength=max(10, min(context_crop.shape[:2]) // 20),
             maxLineGap=5,
         )
-        contour_areas = [
-            round(float(cv2.contourArea(contour)), 2)
-            for contour in contours
-            if cv2.contourArea(contour) > 0
-        ]
+        contour_records = []
+        for contour in contours:
+            area = float(cv2.contourArea(contour))
+            if area <= 0:
+                continue
+            bx, by, bw, bh = cv2.boundingRect(contour)
+            moments = cv2.moments(contour)
+            centroid = (
+                [round(moments["m10"] / moments["m00"] + cx1, 2),
+                 round(moments["m01"] / moments["m00"] + cy1, 2)]
+                if moments["m00"] else None
+            )
+            contour_records.append({
+                "bbox_xyxy": [bx + cx1, by + cy1, bx + bw + cx1, by + bh + cy1],
+                "area_px2": round(area, 2),
+                "centroid_xy": centroid,
+            })
+
+        line_records = []
+        for line in lines if lines is not None else []:
+            lx1, ly1, lx2, ly2 = [int(value) for value in line[0]]
+            dx, dy = lx2 - lx1, ly2 - ly1
+            line_records.append({
+                "start_xy": [lx1 + cx1, ly1 + cy1],
+                "end_xy": [lx2 + cx1, ly2 + cy1],
+                "length_px": round(float(np.hypot(dx, dy)), 2),
+                "orientation_degrees": round(float(np.degrees(np.arctan2(dy, dx))), 2),
+            })
+
+        # Associate image primitives with the candidate bounding box. These
+        # are geometric proximity relationships, not semantic PCB structure IDs.
+        relationships = []
+        for index, contour in enumerate(contour_records):
+            bx1, by1, bx2, by2 = contour["bbox_xyxy"]
+            gap_x = max(0.0, x1 - bx2, bx1 - x2)
+            gap_y = max(0.0, y1 - by2, by1 - y2)
+            relationships.append({
+                "primitive_id": f"contour_{index + 1:03d}",
+                "primitive_type": "contour",
+                "intersects_candidate_bbox": gap_x == 0.0 and gap_y == 0.0,
+                "minimum_bbox_distance_px": round(float(np.hypot(gap_x, gap_y)), 2),
+                "area_px2": contour["area_px2"],
+            })
+        for index, line in enumerate(line_records):
+            px = min(max((x1 + x2) / 2.0, min(line["start_xy"][0], line["end_xy"][0])),
+                     max(line["start_xy"][0], line["end_xy"][0]))
+            py = min(max((y1 + y2) / 2.0, min(line["start_xy"][1], line["end_xy"][1])),
+                     max(line["start_xy"][1], line["end_xy"][1]))
+            gap_x = max(x1 - px, 0.0, px - x2)
+            gap_y = max(y1 - py, 0.0, py - y2)
+            relationships.append({
+                "primitive_id": f"line_{index + 1:03d}",
+                "primitive_type": "line_segment",
+                "intersects_candidate_bbox": gap_x == 0.0 and gap_y == 0.0,
+                "minimum_bbox_distance_px": round(float(np.hypot(gap_x, gap_y)), 2),
+                "length_px": line["length_px"],
+                "orientation_degrees": line["orientation_degrees"],
+            })
+
         bbox_area = max(0.0, (x2 - x1) * (y2 - y1))
 
         return {
@@ -174,16 +228,21 @@ class RegionAnalysisService:
                 "edge_density": round(
                     float(np.count_nonzero(edges) / edges.size), 5
                 ) if edges.size else 0.0,
-                "contour_count": len(contours),
-                "contour_areas_px2": contour_areas,
-                "line_segment_count": 0 if lines is None else int(len(lines)),
+                "contour_count": len(contour_records),
+                "contour_areas_px2": [item["area_px2"] for item in contour_records],
+                "line_segment_count": len(line_records),
             },
+            "image_primitives": {
+                "contours": contour_records,
+                "line_segments": line_records,
+            },
+            "spatial_relationships": relationships,
             "coordinate_system": "original_image_pixels",
             "physical_scale_available": False,
             "structure_labels": [],
             "observations": [
                 "Context crop and generic edge/contour measurements extracted.",
-                "Contours and line segments are not semantically classified as PCB structures.",
+                "Contour and line-segment relationships are geometric image primitives, not semantic PCB structure labels.",
             ],
             "uncertainty": [
                 "Image-only measurements do not establish trace identity or electrical connectivity.",
