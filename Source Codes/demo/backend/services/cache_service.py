@@ -91,10 +91,12 @@ class CacheService:
 
     def wait_for_json(self, key: str, timeout_seconds: float = 15.0) -> Any | None:
         deadline = time.monotonic() + max(0.0, timeout_seconds)
-        while time.monotonic() < deadline:
+        while self.enabled and time.monotonic() < deadline:
             value = self.get_json(key)
             if value is not None:
                 return value
+            if not self.enabled:
+                break
             time.sleep(0.25)
         return None
 
