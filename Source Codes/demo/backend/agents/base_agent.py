@@ -121,6 +121,40 @@ class BaseAgent:
             "line_count": 0 if lines is None else len(lines),
         }
 
+
+    def analyse_candidates(
+        self, image, detections, analyser, status, crop_padding=16, opencv_image=None
+    ):
+        """Run a specialist's ROI measurement consistently and collect its evidence."""
+        evidence, crops = [], []
+        measured_count = 0
+
+        for detection in detections:
+            roi_evidence = analyser(
+                image, detection["bbox"], visualization_canvas=opencv_image
+            )
+            crop = self.extract_crop(image, detection["bbox"], padding=crop_padding)
+
+            if roi_evidence is not None:
+                verification = status
+                detection["verification"] = verification
+                evidence.append({
+                    "detection_id": detection["detection_id"],
+                    "class_name": detection["class_name"],
+                    "evidence": roi_evidence,
+                    "verification": verification,
+                })
+                measured_count += 1
+
+            if crop is not None:
+                crops.append({
+                    "detection_id": detection["detection_id"],
+                    "class_name": detection["class_name"],
+                    "base64": self.crop_to_base64(crop),
+                })
+
+        return evidence, crops, measured_count
+
     def build_findings(self, image, detections, evidence, analysis, crops=None, opencv_image=None, region_contexts=None):
         """Return findings including annotated image and cropped defect patches."""
         visualization_started = time.perf_counter()
