@@ -59,7 +59,7 @@ def test_unserializable_result_is_skipped_without_disabling_redis():
 
 def test_invalid_unicode_is_skipped_without_disabling_redis():
     cache = make_cache()
-    assert not cache.set_json("surrogate", {"text": "\\ud800"})
+    assert not cache.set_json("surrogate", {"text": "\ud800"})
     assert cache.enabled
     assert cache.set_json("healthy", {"ok": True})
 
