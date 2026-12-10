@@ -90,9 +90,10 @@ export default function Detection() {
     const formData = new FormData();
     formData.append('file', file);
     let streamedResult = { agent_findings: {} };
+    let cacheKey = null;
 
     try {
-      const cacheKey = await createInspectionCacheKey(file, threshold);
+      cacheKey = await createInspectionCacheKey(file, threshold);
       const cachedResult = getCachedInspection(cacheKey);
       if (cachedResult) {
         cachedResult.performance = {
@@ -192,7 +193,6 @@ export default function Detection() {
         applyEvent(buffer);
       }
       if (streamedResult.final_report) {
-        const cacheKey = await createInspectionCacheKey(file, threshold);
         setCachedInspection(cacheKey, streamedResult);
       }
     } catch (requestError) {
