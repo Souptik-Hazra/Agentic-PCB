@@ -14,34 +14,41 @@ class BoardAssessmentAgent(BaseAgent):
 
         for detection in filtered:
             x1, y1, x2, y2 = detection["bbox"]
-            row = min(2, int(((y1 + y2) / 2) / height * 3)) + 1
-            col = min(2, int(((x1 + x2) / 2) / width * 3)) + 1
+            row = min(2, max(0, int(((y1 + y2) / 2) / height * 3))) + 1
+            col = min(2, max(0, int(((x1 + x2) / 2) / width * 3))) + 1
             region_name = f"Zone_R{row}_C{col}"
             regions[region_name] += 1
-            detection["verification"] = f"LOCATED ({region_name})"
+            detection["verification"] = f"LOCATED ({region_name}); structural impact not established"
 
             crop = self.extract_crop(image, detection["bbox"])
             if crop is not None and len(crops) < 4:
                 crops.append({
                     "detection_id": detection["detection_id"],
-                    "class_name": detection["class_name"],
+                    "class_name": detection["class_name"] or "Unclassified anomaly",
                     "base64": self.crop_to_base64(crop),
                 })
 
         evidence = {
             "board_dimensions": f"{width}x{height} px",
             "spatial_distribution": dict(regions),
-            "defect_density_per_kpx2": round(len(filtered) / ((width * height) / 1_000_000), 2) if (width * height) else 0.0,
+            "candidate_region_count": len(filtered),
+            "candidate_density_per_kpx2": round(len(filtered) / ((width * height) / 1_000_000), 2)
+            if width and height else 0.0,
+            "physical_scale_available": False,
+            "electrical_connectivity_verified": False,
         }
 
         if not filtered:
-            analysis = "No defects detected across any board quadrant. Full surface integrity intact."
+            analysis = "No candidate regions were returned by the configured detection pathways."
         else:
             dominant_zone = regions.most_common(1)[0][0] if regions else "N/A"
             analysis = (
-                f"Board-level spatial assessment identified {len(filtered)} findings concentrated predominantly in {dominant_zone}. "
-                f"Cluster distribution indicates localized manufacturing exposure."
+                f"Board-level spatial summary contains {len(filtered)} candidate region(s); "
+                f"the largest count is in {dominant_zone}. This is a location summary only, "
+                "not a manufacturing-risk or functional-impact conclusion."
             )
 
-        return self.build_findings(image, filtered, evidence, analysis, crops=crops,
-                                  region_contexts=self.select_region_contexts(filtered, region_contexts))
+        return self.build_findings(
+            image, filtered, evidence, analysis, crops=crops,
+            region_contexts=self.select_region_contexts(filtered, region_contexts),
+        )
