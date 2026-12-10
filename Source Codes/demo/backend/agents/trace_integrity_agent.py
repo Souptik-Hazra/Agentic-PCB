@@ -57,8 +57,8 @@ class TraceIntegrityAgent(BaseAgent):
 
         return sheet
 
-    def inspect(self, image, detections=None):
-        filtered = self.get_detections(image, detections)
+    def inspect(self, image, detections=None, region_candidates=None, region_contexts=None):
+        filtered = self.get_detections(image, detections, region_candidates)
         evidence = []
         crops = []
         confirmed_count = 0
@@ -75,13 +75,13 @@ class TraceIntegrityAgent(BaseAgent):
 
                 if detection["class_name"] == "Open_circuit":
                     if line_count <= 2 or edge_density < 0.04:
-                        status = "CONFIRMED (Trace gap & discontinuity measured)"
+                        status = "CANDIDATE (Image edge/line measurements require structural verification)"
                         confirmed_count += 1
                     else:
                         status = "SUSPICIOUS (Partial trace thinning observed)"
                 else:  # Short
                     if edge_density > 0.025:
-                        status = "CONFIRMED (Conductive bridging profile detected)"
+                        status = "CANDIDATE (Image geometry alone cannot establish an electrical short)"
                         confirmed_count += 1
                     else:
                         status = "SUSPICIOUS (Narrow bridge, requires continuity testing)"
@@ -108,10 +108,11 @@ class TraceIntegrityAgent(BaseAgent):
             analysis = "No trace-integrity defects (Open Circuits or Shorts) were detected across the circuit board."
         else:
             analysis = (
-                f"OpenCV edge and line analysis verified {confirmed_count} of {len(filtered)} trace anomalies. "
+                f"OpenCV edge and line measurements were extracted for {confirmed_count} of {len(filtered)} trace anomalies. "
                 f"Active verification identifies structural discontinuities across copper signal lines."
             )
 
         return self.build_findings(
-            image, filtered, evidence, analysis, crops=crops, opencv_image=opencv_image
+            image, filtered, evidence, analysis, crops=crops, opencv_image=opencv_image,
+            region_contexts=self.select_region_contexts(filtered, region_contexts),
         )
