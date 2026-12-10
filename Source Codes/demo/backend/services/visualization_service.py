@@ -18,9 +18,6 @@ def _text_color_for_bg(rgb):
 
 
 def draw_predictions(image_rgb, detections):
-    if image_rgb is None or image_rgb.ndim != 3:
-        raise ValueError("Invalid RGB image.")
-
     canvas = np.array(image_rgb, dtype=np.uint8, copy=True)
     if not detections:
         return canvas

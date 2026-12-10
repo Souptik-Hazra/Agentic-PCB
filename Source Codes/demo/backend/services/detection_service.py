@@ -31,10 +31,14 @@ class SwinV2FPNBackbone(torch.nn.Module):
 class DetectionService:
     def __init__(
         self,
-        model_dir="model_export",
+        model_dir=None,
         confidence_threshold=0.6
     ):
-        self.model_dir = Path(model_dir)
+        self.model_dir = (
+            Path(model_dir)
+            if model_dir is not None
+            else Path(__file__).resolve().parents[2] / "model_export"
+        )
         self.confidence_threshold = confidence_threshold
 
         self.device = torch.device(
@@ -100,10 +104,9 @@ class DetectionService:
         )
 
     def _load_model(self):
-        model = self._build_model()
+        model = self._build_model().to(self.device)
 
         weights_path = self.model_dir / "model.safetensors"
-        # Load directly to the target device to avoid a redundant CPU→GPU copy.
         state_dict = load_file(str(weights_path), device=str(self.device))
         model.load_state_dict(state_dict, strict=True)
 

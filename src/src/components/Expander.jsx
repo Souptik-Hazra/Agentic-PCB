@@ -1,11 +1,16 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 export default function Expander({ title, children, defaultExpanded = false }) {
   const [open, setOpen] = useState(defaultExpanded);
 
   return (
     <div className="st-expander">
-      <div className="st-expander-header" onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        className="st-expander-header"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         <svg
           className={`st-expander-chevron ${open ? 'open' : ''}`}
           viewBox="0 0 24 24"
@@ -18,7 +23,7 @@ export default function Expander({ title, children, defaultExpanded = false }) {
           <polyline points="9 18 15 12 9 6" />
         </svg>
         <span>{title}</span>
-      </div>
+      </button>
       {open && <div className="st-expander-body">{children}</div>}
     </div>
   );

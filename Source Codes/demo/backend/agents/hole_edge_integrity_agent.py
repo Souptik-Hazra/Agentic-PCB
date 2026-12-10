@@ -7,7 +7,7 @@ class HoleEdgeIntegrityAgent(BaseAgent):
     TARGET_CLASSES = {"Missing_hole", "Mouse_bite"}
     AGENT_NAME = "Hole & Edge Integrity Agent"
 
-    def _analyse_region(self, image, bbox):
+    def _analyse_region(self, image, bbox, visualization_canvas=None):
         crop = self.extract_crop(image, bbox, padding=12)
         if crop is None or crop.size == 0:
             return None
@@ -17,6 +17,10 @@ class HoleEdgeIntegrityAgent(BaseAgent):
             cv2.GaussianBlur(gray, (5, 5), 0), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
         )
         contours, hierarchy = cv2.findContours(binary, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+        if visualization_canvas is not None:
+            self.overlay_processed_roi(
+                visualization_canvas, bbox, binary, padding=12, contours=contours
+            )
 
         shapes = []
         for index, contour in enumerate(contours):
@@ -40,9 +44,17 @@ class HoleEdgeIntegrityAgent(BaseAgent):
         evidence = []
         crops = []
         confirmed_count = 0
+        opencv_image = image.copy()
+        if not filtered:
+            height, width = image.shape[:2]
+            self._analyse_region(
+                image, (0, 0, width, height), visualization_canvas=opencv_image
+            )
 
         for detection in filtered:
-            roi_evidence = self._analyse_region(image, detection["bbox"])
+            roi_evidence = self._analyse_region(
+                image, detection["bbox"], visualization_canvas=opencv_image
+            )
             crop = self.extract_crop(image, detection["bbox"])
 
             if roi_evidence is not None:
@@ -89,4 +101,6 @@ class HoleEdgeIntegrityAgent(BaseAgent):
                 f"Active verification checks drill apertures and panel breakout margins."
             )
 
-        return self.build_findings(image, filtered, evidence, analysis, crops=crops)
+        return self.build_findings(
+            image, filtered, evidence, analysis, crops=crops, opencv_image=opencv_image
+        )

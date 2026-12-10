@@ -1,0 +1,60 @@
+.threshold-control { position: relative; z-index: 5; flex: 0 0 auto; }
+
+.threshold-trigger {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  padding: 0.45rem 0.7rem; border: 1px solid var(--pcb-border);
+  border-radius: 999px; background: var(--pcb-card);
+  color: var(--pcb-text-secondary); font: 500 0.78rem var(--pcb-font);
+  cursor: pointer; list-style: none; transition: all 0.2s ease;
+}
+
+.threshold-trigger::-webkit-details-marker { display: none; }
+
+.threshold-trigger:hover,
+.threshold-control[open] .threshold-trigger {
+  border-color: var(--pcb-border-hover); background: var(--pcb-card-hover);
+  color: var(--pcb-text);
+}
+
+.threshold-trigger.disabled { opacity: 0.55; }
+
+.threshold-trigger.disabled,
+.threshold-slider:disabled { cursor: not-allowed; }
+
+.threshold-trigger svg {
+  width: 15px; height: 15px; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round;
+}
+
+.threshold-trigger strong {
+  padding: 0.12rem 0.38rem; border-radius: 999px;
+  background: var(--pcb-accent-dim); color: var(--pcb-accent);
+  font-size: 0.72rem; font-weight: 700;
+}
+
+.threshold-panel {
+  position: absolute; top: calc(100% + 0.55rem); right: 0;
+  width: min(270px, calc(100vw - 2rem));
+  padding: 1rem; border: 1px solid var(--pcb-border-hover);
+  border-radius: var(--pcb-radius); background: var(--pcb-card);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+}
+
+.threshold-panel-heading,
+.threshold-slider-hints {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.threshold-panel-heading {
+  margin-bottom: 0.65rem; color: var(--pcb-text);
+  font-size: 0.8rem; font-weight: 600;
+}
+
+.threshold-panel-heading output { color: var(--pcb-accent); font-family: var(--pcb-font-mono); }
+
+.threshold-slider { width: 100%; accent-color: var(--pcb-accent); cursor: pointer; }
+
+.threshold-slider-hints {
+  margin-top: 0.25rem; color: var(--pcb-text-muted); font-size: 0.65rem;
+}

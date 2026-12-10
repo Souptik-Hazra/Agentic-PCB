@@ -4,7 +4,7 @@ import base64
 import threading
 import time
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -12,6 +12,8 @@ from backend.services.agent_service import AgentService
 from backend.services.visualization_service import draw_predictions
 
 app = FastAPI(title="PCB Inspection API")
+MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 25_000_000
 
 app.add_middleware(
     CORSMiddleware,
@@ -45,12 +47,15 @@ def serialize_agent_findings(findings):
     img_b64 = None
     if "annotated_image" in findings and isinstance(findings["annotated_image"], np.ndarray):
         img_b64 = to_base64_jpeg(findings["annotated_image"])
+    opencv_img_b64 = None
+    if "opencv_image" in findings and isinstance(findings["opencv_image"], np.ndarray):
+        opencv_img_b64 = to_base64_jpeg(findings["opencv_image"])
     return {
         "agent_name": findings.get("agent_name"),
         "assigned_classes": findings.get("assigned_classes", []),
         "filtered_detections": findings.get("filtered_detections", []),
-        "defect_counts": findings.get("defect_counts", {}),
         "image_base64": img_b64,
+        "opencv_image_base64": opencv_img_b64,
         "opencv_evidence": findings.get("opencv_evidence", []),
         "analysis": findings.get("analysis", ""),
     }
@@ -63,46 +68,26 @@ def _sse_event(event_name, payload):
 async def _read_rgb_image(file: UploadFile, threshold: float):
     if not (0.0 < threshold <= 1.0):
         raise HTTPException(status_code=400, detail="threshold must be between 0.0 and 1.0.")
-    contents = await file.read()
+    contents = await file.read(MAX_IMAGE_SIZE_BYTES + 1)
+    if len(contents) > MAX_IMAGE_SIZE_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds the 5 MB upload limit.")
     try:
-        pil_img = Image.open(io.BytesIO(contents)).convert("RGB")
-    except (UnidentifiedImageError, OSError) as err:
+        with Image.open(io.BytesIO(contents)) as source_image:
+            width, height = source_image.size
+            if width * height > MAX_IMAGE_PIXELS:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Image dimensions exceed the supported pixel limit.",
+                )
+            pil_img = source_image.convert("RGB")
+    except Image.DecompressionBombError as err:
+        raise HTTPException(
+            status_code=413,
+            detail="Image dimensions exceed the supported pixel limit.",
+        ) from err
+    except OSError as err:
         raise HTTPException(status_code=400, detail=f"Invalid image file: {err}") from err
     return np.array(pil_img, dtype=np.uint8)
-
-
-@app.post("/api/detect")
-async def detect_pcb(file: UploadFile = File(...), threshold: float = 0.6):
-    started = time.perf_counter()
-    try:
-        image_rgb = await _read_rgb_image(file, threshold)
-        service = get_service()
-
-        final_state = service.full_graph.invoke({"image": image_rgb, "threshold": threshold})
-        detections = final_state.get("detections", [])
-        agent_findings = final_state.get("agent_findings", {})
-
-        annotated_main_b64 = to_base64_jpeg(draw_predictions(image_rgb, detections))
-        performance = dict(final_state.get("performance", {}))
-        performance["total_inspection_s"] = time.perf_counter() - started
-
-        serialized_findings = {
-            key: serialize_agent_findings(findings)
-            for key, findings in agent_findings.items()
-        }
-
-        return {
-            "filename": file.filename,
-            "image_base64": annotated_main_b64,
-            "detections": detections,
-            "agent_findings": serialized_findings,
-            "final_report": final_state.get("final_report"),
-            "performance": performance,
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 _NODE_TO_AGENT = {
@@ -119,14 +104,14 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
 
     def event_stream():
         started = time.perf_counter()
-        service = get_service()
         detections = []
-        agent_findings = {}
         performance = {}
         final_report = None
         main_img_future = None
+        completion_sent = False
 
         try:
+            service = get_service()
             for update in service.full_graph.stream(
                 {"image": image_rgb, "threshold": threshold},
                 stream_mode="updates",
@@ -146,7 +131,6 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                         agent_key, findings_key = _NODE_TO_AGENT[node_name]
                         findings = node_output.get(findings_key)
                         if findings is not None:
-                            agent_findings[agent_key] = findings
                             yield _sse_event("agent", {
                                 "agent_key": agent_key,
                                 "findings": serialize_agent_findings(findings),
@@ -160,7 +144,7 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                             "detections": detections,
                         })
 
-                    elif node_name == "supervisor":
+                    elif node_name == "report_service":
                         final_report = node_output.get("final_report")
 
                     elif node_name == "validate_report":
@@ -168,10 +152,17 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                             final_report = node_output["final_report"]
                         if not node_output.get("validation_feedback"):
                             performance["total_inspection_s"] = time.perf_counter() - started
+                            completion_sent = True
                             yield _sse_event("complete", {
                                 "final_report": final_report,
                                 "performance": performance,
                             })
+            if not completion_sent:
+                performance["total_inspection_s"] = time.perf_counter() - started
+                yield _sse_event("complete", {
+                    "final_report": final_report,
+                    "performance": performance,
+                })
         except Exception as exc:
             yield _sse_event("error", {"detail": str(exc)})
         finally:

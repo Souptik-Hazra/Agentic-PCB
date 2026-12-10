@@ -7,7 +7,7 @@ class CopperGeometryAgent(BaseAgent):
     TARGET_CLASSES = {"Spur", "Spurious_copper"}
     AGENT_NAME = "Copper Geometry Agent"
 
-    def _analyse_copper(self, image, bbox):
+    def _analyse_copper(self, image, bbox, visualization_canvas=None):
         crop = self.extract_crop(image, bbox, padding=12)
         if crop is None or crop.size == 0:
             return None
@@ -18,6 +18,10 @@ class CopperGeometryAgent(BaseAgent):
         )
         cleaned = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
         contours, _ = cv2.findContours(cleaned, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if visualization_canvas is not None:
+            self.overlay_processed_roi(
+                visualization_canvas, bbox, cleaned, padding=12, contours=contours
+            )
 
         shapes = []
         for contour in contours:
@@ -41,9 +45,17 @@ class CopperGeometryAgent(BaseAgent):
         evidence = []
         crops = []
         confirmed_count = 0
+        opencv_image = image.copy()
+        if not filtered:
+            height, width = image.shape[:2]
+            self._analyse_copper(
+                image, (0, 0, width, height), visualization_canvas=opencv_image
+            )
 
         for detection in filtered:
-            roi_evidence = self._analyse_copper(image, detection["bbox"])
+            roi_evidence = self._analyse_copper(
+                image, detection["bbox"], visualization_canvas=opencv_image
+            )
             crop = self.extract_crop(image, detection["bbox"])
 
             if roi_evidence is not None:
@@ -82,4 +94,6 @@ class CopperGeometryAgent(BaseAgent):
                 f"Active verification identifies residual copper etching artifacts and trace margin protrusions."
             )
 
-        return self.build_findings(image, filtered, evidence, analysis, crops=crops)
+        return self.build_findings(
+            image, filtered, evidence, analysis, crops=crops, opencv_image=opencv_image
+        )
