@@ -61,7 +61,7 @@ class TraceIntegrityAgent(BaseAgent):
         filtered = self.get_detections(image, detections, region_candidates)
         evidence = []
         crops = []
-        confirmed_count = 0
+        measured_count = 0
         opencv_image = None
 
         for detection in filtered:
@@ -73,18 +73,11 @@ class TraceIntegrityAgent(BaseAgent):
                 edge_density = roi_evidence.get("edge_density", 0.0)
                 line_count = roi_evidence.get("line_count", 0)
 
-                if detection["class_name"] == "Open_circuit":
-                    if line_count <= 2 or edge_density < 0.04:
-                        status = "CANDIDATE (Image edge/line measurements require structural verification)"
-                        confirmed_count += 1
-                    else:
-                        status = "SUSPICIOUS (Partial trace thinning observed)"
-                else:  # Short
-                    if edge_density > 0.025:
-                        status = "CANDIDATE (Image geometry alone cannot establish an electrical short)"
-                        confirmed_count += 1
-                    else:
-                        status = "SUSPICIOUS (Narrow bridge, requires continuity testing)"
+                status = (
+                    "CANDIDATE (Generic edge/line measurements recorded; "
+                    "trace identity and electrical continuity are not verified)"
+                )
+                measured_count += 1
 
                 detection["verification"] = status
                 evidence.append({
@@ -105,11 +98,11 @@ class TraceIntegrityAgent(BaseAgent):
             opencv_image = self._build_trace_preview(image, filtered)
 
         if not filtered:
-            analysis = "No trace-integrity defects (Open Circuits or Shorts) were detected across the circuit board."
+            analysis = "No Open_circuit or Short candidates were routed to the trace specialist."
         else:
             analysis = (
-                f"OpenCV edge and line measurements were extracted for {confirmed_count} of {len(filtered)} trace anomalies. "
-                f"Active verification identifies structural discontinuities across copper signal lines."
+                f"OpenCV edge and line measurements were extracted for {measured_count} of {len(filtered)} trace candidate(s). "
+                f"These measurements do not establish trace identity, an open circuit, or an electrical short."
             )
 
         return self.build_findings(
