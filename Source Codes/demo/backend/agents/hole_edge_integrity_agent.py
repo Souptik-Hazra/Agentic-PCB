@@ -39,8 +39,8 @@ class HoleEdgeIntegrityAgent(BaseAgent):
 
         return {"contour_count": len(shapes), "contours": shapes}
 
-    def inspect(self, image, detections=None):
-        filtered = self.get_detections(image, detections)
+    def inspect(self, image, detections=None, region_candidates=None, region_contexts=None):
+        filtered = self.get_detections(image, detections, region_candidates)
         evidence = []
         crops = []
         confirmed_count = 0
@@ -68,12 +68,12 @@ class HoleEdgeIntegrityAgent(BaseAgent):
                     if has_circular_hole:
                         status = "FALSE_POSITIVE (Drill aperture verified present by OpenCV)"
                     else:
-                        status = "CONFIRMED (Aperture missing; unpierced annular pad verified)"
+                        status = "CANDIDATE (Aperture absence requires pad/hole reference verification)"
                         confirmed_count += 1
                 else:  # Mouse_bite
                     has_irregular_edge = any(s["circularity"] < 0.4 and s["area"] > 8.0 for s in shapes)
                     if has_irregular_edge:
-                        status = "CONFIRMED (Edge breakout indentation verified)"
+                        status = "CANDIDATE (Irregular edge geometry requires board-edge reference verification)"
                         confirmed_count += 1
                     else:
                         status = "SUSPICIOUS (Minor board edge variance)"
@@ -97,10 +97,11 @@ class HoleEdgeIntegrityAgent(BaseAgent):
             analysis = "No hole or edge integrity defects (Missing Holes or Mouse Bites) were detected."
         else:
             analysis = (
-                f"OpenCV circularity and edge profiling verified {confirmed_count} of {len(filtered)} hole/edge defects. "
+                f"OpenCV circularity and edge profiling measured {confirmed_count} of {len(filtered)} hole/edge defects. "
                 f"Active verification checks drill apertures and panel breakout margins."
             )
 
         return self.build_findings(
-            image, filtered, evidence, analysis, crops=crops, opencv_image=opencv_image
+            image, filtered, evidence, analysis, crops=crops, opencv_image=opencv_image,
+            region_contexts=self.select_region_contexts(filtered, region_contexts),
         )
