@@ -24,9 +24,12 @@ class RegionAnalysisService:
 
     @staticmethod
     def _bbox(value: Any) -> list[float]:
-        if len(value) != 4:
-            raise ValueError("A candidate bbox must contain x1, y1, x2, y2")
-        box = [float(v) for v in value]
+        try:
+            if len(value) != 4:
+                raise ValueError
+            box = [float(v) for v in value]
+        except (TypeError, ValueError):
+            raise ValueError("A candidate bbox must contain four numeric coordinates") from None
         if not np.isfinite(box).all():
             raise ValueError("Candidate bbox coordinates must be finite")
         if box[2] <= box[0] or box[3] <= box[1]:
@@ -54,15 +57,20 @@ class RegionAnalysisService:
         candidates: list[dict[str, Any]] = []
         for index, detection in enumerate(detections or [], start=1):
             box = self._bbox(detection["bbox"])
-            candidate_id = str(detection.get("detection_id") or f"det_{index:03d}")
+            candidate_id = str(detection.get("detection_id") or f"det_{index:03d}").strip()
+            if not candidate_id:
+                raise ValueError("Detector candidate IDs must not be empty")
+            confidence = detection.get("confidence")
+            confidence = float(confidence) if confidence is not None else None
+            if confidence is not None and (not np.isfinite(confidence) or not 0.0 <= confidence <= 1.0):
+                raise ValueError(f"Invalid detector confidence for {candidate_id}")
             candidates.append({
                 "region_id": candidate_id,
                 "source_pathways": ["known_detector"],
                 "bbox_xyxy": box,
                 "class_id": detection.get("class_id"),
                 "class_name": detection.get("class_name"),
-                "detector_confidence": float(detection["confidence"])
-                if detection.get("confidence") is not None else None,
+                "detector_confidence": confidence,
                 "anomaly_score": None,
                 "verification_state": "detector_candidate_pending",
                 "matched_region_ids": [],
@@ -70,7 +78,13 @@ class RegionAnalysisService:
 
         for index, anomaly in enumerate(anomaly_candidates or [], start=1):
             box = self._bbox(anomaly["bbox"])
-            candidate_id = str(anomaly.get("region_id") or f"anom_{index:03d}")
+            candidate_id = str(anomaly.get("region_id") or f"anom_{index:03d}").strip()
+            if not candidate_id:
+                raise ValueError("Anomaly candidate IDs must not be empty")
+            anomaly_score = anomaly.get("anomaly_score")
+            anomaly_score = float(anomaly_score) if anomaly_score is not None else None
+            if anomaly_score is not None and (not np.isfinite(anomaly_score) or anomaly_score < 0.0):
+                raise ValueError(f"Invalid anomaly score for {candidate_id}")
             candidates.append({
                 "region_id": candidate_id,
                 "source_pathways": ["anomaly_detector"],
@@ -78,8 +92,7 @@ class RegionAnalysisService:
                 "class_id": None,
                 "class_name": None,
                 "detector_confidence": None,
-                "anomaly_score": float(anomaly["anomaly_score"])
-                if anomaly.get("anomaly_score") is not None else None,
+                "anomaly_score": anomaly_score,
                 "verification_state": "anomaly_candidate_pending",
                 "matched_region_ids": [],
             })
@@ -268,6 +281,8 @@ class RegionAnalysisService:
             raise ValueError("RCSIA expects an RGB image with three channels")
         if image.dtype != np.uint8:
             raise ValueError("RCSIA expects an RGB uint8 image")
+        if image.shape[0] == 0 or image.shape[1] == 0:
+            raise ValueError("RCSIA image dimensions must be positive")
 
         candidates = self.build_candidates(detections, anomaly_candidates)
         height, width = image.shape[:2]
