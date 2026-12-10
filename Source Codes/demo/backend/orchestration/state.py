@@ -13,6 +13,7 @@ class PCBInspectionState(TypedDict, total=False):
     # Shared detector output
     detections: list[dict[str, Any]]
     anomaly_candidates: list[dict[str, Any]]
+    anomaly_metadata: dict[str, Any]
     region_candidates: list[dict[str, Any]]
     region_contexts: list[dict[str, Any]]
     cgcv_summary: dict[str, Any]
