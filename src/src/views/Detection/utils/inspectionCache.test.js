@@ -58,8 +58,7 @@ test('cache evicts least-recently-used entries above its limit', () => {
 
 test('uncloneable values are ignored without throwing', () => {
   const key = 'uncloneable-result';
-  const circular = { final_report: {} };
-  circular.final_report.self = circular;
-  assert.doesNotThrow(() => setCachedInspection(key, circular));
+  const invalid = { final_report: { callback: () => {} } };
+  assert.doesNotThrow(() => setCachedInspection(key, invalid));
   assert.equal(getCachedInspection(key), null);
 });
