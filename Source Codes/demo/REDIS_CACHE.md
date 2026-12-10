@@ -4,7 +4,7 @@ Redis is an optional acceleration layer. The inspection graph remains the source
 
 ## Install
 
-From the demo backend environment:
+From the `Source Codes/demo` directory:
 
 ```bash
 pip install -r backend/requirements-redis.txt
@@ -17,6 +17,7 @@ REDIS_URL=redis://localhost:6379/0
 PCB_CACHE_TTL_SECONDS=3600
 PCB_CACHE_MAX_VALUE_BYTES=8388608
 PCB_MODEL_CACHE_VERSION=v1
+VITE_PCB_MODEL_CACHE_VERSION=v1
 ```
 
 If `REDIS_URL` is unset, the Python Redis package is missing, or Redis cannot be reached, caching is disabled and the existing inspection pipeline runs normally.
@@ -27,12 +28,16 @@ If `REDIS_URL` is unset, the Python Redis package is missing, or Redis cannot be
 - Only completed inspection event streams are cached. Error and incomplete streams are not stored.
 - Cached entries expire according to `PCB_CACHE_TTL_SECONDS`.
 - Entries larger than `PCB_CACHE_MAX_VALUE_BYTES` are skipped rather than truncated.
-- A short-lived Redis lock reduces duplicate work for concurrent identical requests.
+- A Redis lock (10-minute lease) reduces duplicate work for concurrent identical requests; after a bounded wait, a waiting request retries lock acquisition and proceeds with a fresh inspection if needed.
 - Cached completion events report the current cache retrieval duration and `cache_hit: true`.
+
+## Frontend cache
+
+The React detection view also keeps up to 10 completed results in browser memory for 10 minutes. Its key uses the exact file SHA-256, confidence threshold and `VITE_PCB_MODEL_CACHE_VERSION`. This cache is cleared on page refresh and does not replace the backend cache. If Web Crypto is unavailable, the frontend simply skips its local cache.
 
 ## Invalidation
 
-Bump `PCB_MODEL_CACHE_VERSION` whenever detector/anomaly checkpoints, preprocessing, or result semantics change. Do not reuse a version across incompatible model configurations.
+Bump **both** `PCB_MODEL_CACHE_VERSION` and `VITE_PCB_MODEL_CACHE_VERSION` together whenever detector/anomaly checkpoints, preprocessing, or result semantics change. Restart the backend and rebuild/restart Vite after changing these values. Do not reuse a version across incompatible model configurations.
 
 ## Important limitations
 
