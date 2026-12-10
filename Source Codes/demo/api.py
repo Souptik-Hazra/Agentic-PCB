@@ -13,6 +13,11 @@ from fastapi.responses import StreamingResponse
 from backend.services.agent_service import AgentService
 from backend.services.visualization_service import draw_predictions
 from backend.services.cache_service import CacheService
+from dotenv import load_dotenv
+from pathlib import Path
+
+# Load the demo environment before Redis and cache-version settings are read.
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 app = FastAPI(title="PCB Inspection API")
 MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
