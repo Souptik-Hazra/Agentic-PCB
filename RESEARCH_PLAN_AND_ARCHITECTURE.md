@@ -857,3 +857,45 @@ The next work should be done in this order:
 8. **Complete evidence fusion, reporting, frontend integration and ablation studies.**
 
 **First implementation milestone:** Produce a small end-to-end prototype on a few representative PCB images that displays (a) known detections, (b) anomaly candidates if available, (c) one region's context crop, (d) extracted structural measurements and (e) a traceable region-level assessment. This will test the central idea before investing in the complete multi-agent workflow.
+
+---
+
+## 14. Implementation progress on `feature/rcsia-implementation`
+
+This section records repository implementation status. It does not change the research objectives or claim experimental validation.
+
+### 14.1 Implemented foundation
+
+- Added `backend/services/region_analysis_service.py`.
+- Added a common candidate representation for known-detector outputs and optional anomaly candidates.
+- Added region association using configurable IoU matching.
+- Preserved detector-only and anomaly-only candidates; unmatched candidates are not discarded.
+- Kept detector confidence and anomaly score as separate fields; no uncalibrated score fusion is performed.
+- Added context-window extraction in original-image coordinates.
+- Added generic image-derived measurements: bounding-box dimensions/area, edge density, contour count/areas and line-segment count.
+- Added explicit uncertainty and reference-comparison fields.
+- Extended LangGraph state with region candidates, region contexts, optional anomaly candidates and CGCV summary.
+- Inserted a region-analysis node between known-defect detection and the existing specialist fan-out.
+- Added focused tests for candidate retention, pathway association, invalid boxes and context-window clipping.
+
+### 14.2 Current limitations
+
+- The anomaly pathway is not implemented or connected to a trained model. The service accepts optional anomaly candidates so the interface can be integrated later.
+- The current RCSIA foundation extracts generic context and image geometry. It does not yet semantically segment or classify traces, copper regions, pads or holes.
+- No reference-layout comparison, calibrated physical measurement or validated structural-impact score is implemented.
+- Existing specialist agents still run through the previous unconditional parallel fan-out and still consume detector outputs. Adaptive region-level routing and specialist consumption of RCSIA records remain future work.
+- The current CGCV association uses IoU with a configurable default threshold. This is an initial engineering baseline, not a validated research decision rule.
+- The tests have been added but must be executed in the project's supported backend environment before the implementation can be considered verified.
+
+### 14.3 Next implementation gate
+
+Before adding semantic PCB-structure extraction or adaptive routing:
+
+1. Run the new unit tests and the existing backend test suite.
+2. Inspect dataset normal-image availability and board/design grouping.
+3. Select a representative image subset and manually annotate visible PCB structures.
+4. Evaluate whether the current image resolution supports reliable structure extraction.
+5. Compare geometric measurements and region associations against annotations.
+6. Select and validate the next extraction method based on those results.
+
+Do not describe this foundation as a completed RCSIA system. It is the first region-level implementation step toward the proposed method.
