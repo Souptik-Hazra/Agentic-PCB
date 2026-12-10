@@ -27,6 +27,8 @@ class RegionAnalysisService:
         if len(value) != 4:
             raise ValueError("A candidate bbox must contain x1, y1, x2, y2")
         box = [float(v) for v in value]
+        if not np.isfinite(box).all():
+            raise ValueError("Candidate bbox coordinates must be finite")
         if box[2] <= box[0] or box[3] <= box[1]:
             raise ValueError("Candidate bbox must have positive width and height")
         return box
@@ -81,6 +83,9 @@ class RegionAnalysisService:
                 "verification_state": "anomaly_candidate_pending",
                 "matched_region_ids": [],
             })
+        ids = [candidate["region_id"] for candidate in candidates]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Candidate region IDs must be unique across pathways")
         return candidates
 
     def apply_cgcv(self, candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -265,6 +270,18 @@ class RegionAnalysisService:
             raise ValueError("RCSIA expects an RGB uint8 image")
 
         candidates = self.build_candidates(detections, anomaly_candidates)
+        height, width = image.shape[:2]
+        for candidate in candidates:
+            x1, y1, x2, y2 = candidate["bbox_xyxy"]
+            clipped = [
+                max(0.0, min(float(width), x1)),
+                max(0.0, min(float(height), y1)),
+                max(0.0, min(float(width), x2)),
+                max(0.0, min(float(height), y2)),
+            ]
+            if clipped[2] <= clipped[0] or clipped[3] <= clipped[1]:
+                raise ValueError(f"Candidate {candidate['region_id']} lies outside the image")
+            candidate["bbox_xyxy"] = clipped
         candidates = self.apply_cgcv(candidates)
         contexts = [self._analyse_context(image, item) for item in candidates]
         return {
