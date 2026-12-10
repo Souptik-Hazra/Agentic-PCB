@@ -29,6 +29,7 @@ export default function Detection() {
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [completed, setCompleted] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [threshold, setThreshold] = useState(0.6);
@@ -58,6 +59,7 @@ export default function Detection() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setFile(selectedFile);
     setResult(null);
+    setCompleted(false);
     setError(null);
     setPreviewUrl(URL.createObjectURL(selectedFile));
   };
@@ -69,6 +71,7 @@ export default function Detection() {
     setFile(null);
     setPreviewUrl(null);
     setResult(null);
+    setCompleted(false);
     setError(null);
   };
 
@@ -79,6 +82,7 @@ export default function Detection() {
     abortRef.current = controller;
 
     setLoading(true);
+    setCompleted(false);
     setError(null);
     setResult(null);
 
@@ -141,6 +145,7 @@ export default function Detection() {
             final_report: payload.final_report,
             performance: payload.performance,
           }));
+          setCompleted(true);
         }
       };
 
@@ -160,6 +165,7 @@ export default function Detection() {
     } catch (requestError) {
       if (requestError.name === 'AbortError') return;
       setResult(null);
+      setCompleted(false);
       setError(`Detection error: ${requestError.message}`);
     } finally {
       if (abortRef.current === controller) {
@@ -169,11 +175,10 @@ export default function Detection() {
   };
 
   const activeFindings = result?.agent_findings?.[activeTab];
-  const allAgentsDone = AGENTS.every((agent) => Boolean(result?.agent_findings?.[agent.key]));
-  const totalDefects = result?.detections?.length || 0;
   const handleThresholdChange = (value) => {
     setThreshold(value);
     setResult(null);
+    setCompleted(false);
   };
 
   return (
@@ -205,13 +210,14 @@ export default function Detection() {
       <div className="section-divider" />
       <SectionHeader
         title="Specialised Agent Visualisations"
-        status={allAgentsDone ? '✓ Complete' : loading ? 'Analysing…' : null}
-        statusColor={allAgentsDone ? 'green' : 'pulse'}
+        status={completed ? '✓ Complete' : loading ? 'Analysing…' : null}
+        statusColor={completed ? 'green' : 'pulse'}
       />
       <AgentTabs
         activeTab={activeTab}
         findings={result?.agent_findings}
         loading={loading}
+        completed={completed}
         onSelectTab={setActiveTab}
       />
       <AgentFindingsPanel
@@ -219,12 +225,13 @@ export default function Detection() {
         activeTab={activeTab}
         hasResult={Boolean(result)}
         loading={loading}
+        completed={completed}
         onImageZoom={setZoomImage}
       />
 
       <OverallResults
         result={result}
-        totalDefects={totalDefects}
+        totalDefects={result?.detections?.length || 0}
         onImageZoom={setZoomImage}
       />
 
