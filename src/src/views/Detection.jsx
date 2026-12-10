@@ -8,7 +8,7 @@ import OverallResults from './Detection/components/OverallResults';
 import PageHeader from './Detection/components/PageHeader';
 import PreviewCard from './Detection/components/PreviewCard';
 import SectionHeader from './Detection/components/SectionHeader';
-import { AGENTS, MAX_IMAGE_SIZE_BYTES, MAX_IMAGE_SIZE_MB } from './Detection/constants';
+import { MAX_IMAGE_SIZE_BYTES, MAX_IMAGE_SIZE_MB } from './Detection/constants';
 import { createInspectionCacheKey, getCachedInspection, setCachedInspection } from './Detection/utils/inspectionCache';
 
 function parseSseEvent(rawEvent) {
@@ -97,7 +97,7 @@ export default function Detection() {
       const cachedResult = getCachedInspection(cacheKey);
       if (cachedResult) {
         cachedResult.performance = {
-          ...(cachedResult.performance || {}),
+          ...cachedResult.performance,
           cache_hit: true,
           cache_layer: 'frontend',
         };
@@ -150,7 +150,7 @@ export default function Detection() {
             },
           };
           setResult((previous) => ({
-            ...(previous || {}),
+            ...previous,
             agent_findings: streamedResult.agent_findings,
           }));
         } else if (eventName === 'overall') {
