@@ -1,0 +1,53 @@
+from backend.agents.supervisor import SupervisorAgent
+
+
+def test_aggregate_keeps_anomaly_only_regions_for_report_validation():
+    state = {
+        "detections": [{
+            "detection_id": "det_001",
+            "class_name": "Short",
+            "confidence": 0.9,
+            "bbox": [1, 2, 10, 12],
+        }],
+        "board_findings": {
+            "filtered_detections": [{
+                "detection_id": "anom_001",
+                "class_name": None,
+                "confidence": None,
+                "bbox": [20, 20, 30, 30],
+                "verification": "LOCATED (Zone_R2_C2)",
+            }]
+        },
+    }
+
+    result = SupervisorAgent.aggregate_specialists(state)
+
+    ids = {item["detection_id"] for item in result["detections"]}
+    assert ids == {"det_001", "anom_001"}
+
+
+def test_report_validation_handles_missing_visual_validation_list():
+    supervisor = SupervisorAgent()
+    state = {
+        "final_report": {
+            "report_source": "gemini",
+            "report": {
+                "executive_summary": "Summary",
+                "root_causes": [],
+                "actionable_recommendations": [],
+            },
+        },
+        "detections": [{
+            "detection_id": "anom_001",
+            "class_name": None,
+            "verification": "LOCATED",
+        }],
+        "report_attached_crop_ids": [],
+        "retry_count": 1,
+        "agent_findings": {},
+    }
+
+    result = supervisor.validate_report(state)
+
+    assert result["final_report"]["report_source"] == "fallback"
+    assert result["validation_feedback"] is None
