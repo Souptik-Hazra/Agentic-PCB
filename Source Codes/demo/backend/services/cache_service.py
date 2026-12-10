@@ -1,7 +1,6 @@
 """Optional Redis JSON cache for reusable inspection results.
 
-Redis is an acceleration layer only. Any connection, serialization, or cache
-failure is treated as a cache miss so inspection correctness never depends on it.
+Redis is an acceleration layer only. Cache failures must never prevent inspection.
 """
 from __future__ import annotations
 
@@ -22,7 +21,8 @@ class CacheService:
 
     def __init__(self, url: str | None = None, ttl_seconds: int | None = None):
         self.ttl_seconds = self._positive_int(
-            ttl_seconds or os.getenv("PCB_CACHE_TTL_SECONDS", "3600"), 3600
+            ttl_seconds if ttl_seconds is not None else os.getenv("PCB_CACHE_TTL_SECONDS", "3600"),
+            3600,
         )
         self.max_value_bytes = self._positive_int(
             os.getenv("PCB_CACHE_MAX_VALUE_BYTES", str(8 * 1024 * 1024)),
@@ -56,7 +56,13 @@ class CacheService:
             return None
         try:
             value = self.client.get(key)
-            return json.loads(value) if value else None
+            if not value:
+                return None
+            try:
+                return json.loads(value)
+            except (json.JSONDecodeError, TypeError):
+                self.client.delete(key)
+                return None
         except Exception as error:
             self.client = None
             print(f"[cache] read failed; caching disabled ({type(error).__name__})")
@@ -67,8 +73,11 @@ class CacheService:
             return False
         try:
             encoded = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
-            if len(encoded.encode("utf-8")) > self.max_value_bytes:
-                return False
+        except (TypeError, ValueError, RecursionError):
+            return False
+        if len(encoded.encode("utf-8")) > self.max_value_bytes:
+            return False
+        try:
             return bool(self.client.set(key, encoded, ex=self.ttl_seconds))
         except Exception as error:
             self.client = None
