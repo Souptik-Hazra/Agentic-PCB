@@ -28,14 +28,15 @@ class SupervisorAgent:
         detections = [*detections_by_id.values(), *unidentified_detections]
         for detection in detections:
             verification = str(detection.get("verification", ""))
-            item = f"{detection.get('class_name')} ({detection.get('detection_id')}) - {verification}"
+            item = f"{detection.get('class_name') or 'Unclassified anomaly'} ({detection.get('detection_id')}) - {verification}"
             (confirmed if "CONFIRMED" in verification.upper() else unverified).append(item)
 
         report = {
-            "status": "Local OpenCV active verification complete.",
+            "status": "Local evidence summary generated.",
             "executive_summary": (
-                f"Inspection identified {len(detections)} candidate anomalies. "
-                f"OpenCV confirmed {len(confirmed)} and left {len(unverified)} unverified."
+                f"Inspection identified {len(detections)} candidate region(s). "
+                f"{len(confirmed)} were marked confirmed by a specialist rule and "
+                f"{len(unverified)} remain unverified."
             ),
             "verified_critical_defects": confirmed or ["None confirmed."],
             "unverified_or_low_risk": unverified or ["None."],
@@ -54,7 +55,7 @@ class SupervisorAgent:
         }
         detections = state.get("detections", [])
         verifications_by_id = {}
-        for name, findings in agent_findings.items():
+        for findings in agent_findings.values():
             for detection in (findings or {}).get("filtered_detections", []):
                 detection_id = detection.get("detection_id")
                 verification = detection.get("verification")
@@ -71,7 +72,7 @@ class SupervisorAgent:
         if final_report.get("report_source") not in ("gemini", "groq"):
             return {"validation_feedback": None}
 
-        report = final_report["report"]
+        report = final_report.get("report") or {}
         required_fields = {
             "executive_summary": str,
             "visual_validation": list,
@@ -93,39 +94,36 @@ class SupervisorAgent:
         expected_ids.update(attached_ids)
         reported_ids = set()
         visual_validation = report.get("visual_validation")
-        if isinstance(visual_validation, list):
-            for item in visual_validation:
-                if not isinstance(item, dict) or any(
-                    not isinstance(item.get(key), str) or not item[key].strip()
-                    for key in ("id", "class", "status", "observation")
-                ):
-                    errors.append("Each visual_validation row needs non-empty id, class, status, and observation.")
-                    continue
+        if not isinstance(visual_validation, list):
+            visual_validation = []
+        for item in visual_validation:
+            if not isinstance(item, dict) or any(
+                not isinstance(item.get(key), str) or not item[key].strip()
+                for key in ("id", "class", "status", "observation")
+            ):
+                errors.append("Each visual_validation row needs non-empty id, class, status, and observation.")
+                continue
+            detection_id = item["id"].strip()
+            detection = detections.get(detection_id.casefold())
+            if detection is None:
+                errors.append(f"Unknown detection id '{detection_id}'.")
+                continue
+            canonical_id = detection["detection_id"]
+            expected_class = detection.get("class_name") or "Unknown"
+            item["id"] = canonical_id
+            if self._normalize_class(item["class"]) != self._normalize_class(expected_class):
+                errors.append(f"Class mismatch for {canonical_id}.")
+            else:
+                item["class"] = expected_class
+            status = item["status"].casefold()
+            has_crop = canonical_id in attached_ids
+            if (has_crop and ("not visually inspected" in status or "no crop attached" in status)) or (
+                not has_crop and "confirm" in status and "not visually" not in status
+            ):
+                errors.append(f"Invalid visual status for {canonical_id} based on crop availability.")
+            reported_ids.add(canonical_id)
 
-                detection_id = item["id"].strip()
-                detection = detections.get(detection_id.casefold())
-                if detection is None:
-                    errors.append(f"Unknown detection id '{detection_id}'.")
-                    continue
-
-                canonical_id = detection["detection_id"]
-                expected_class = detection.get("class_name")
-                item["id"] = canonical_id
-                if self._normalize_class(item["class"]) != self._normalize_class(expected_class):
-                    errors.append(f"Class mismatch for {canonical_id}.")
-                else:
-                    item["class"] = expected_class
-
-                status = item["status"].casefold()
-                has_crop = canonical_id in attached_ids
-                if (has_crop and ("not visually inspected" in status or "no crop attached" in status)) or (
-                    not has_crop and "confirm" in status and "not visually" not in status
-                ):
-                    errors.append(f"Invalid visual status for {canonical_id} based on crop availability.")
-                reported_ids.add(canonical_id)
-
-        missing_ids = expected_ids - reported_ids
-        for detection_id in sorted(missing_ids):
+        for detection_id in sorted(expected_ids - reported_ids):
             detection = detections.get(detection_id.casefold())
             if detection is None:
                 errors.append(f"Missing detection data for visual_validation ID '{detection_id}'.")
@@ -142,16 +140,13 @@ class SupervisorAgent:
                     if has_crop else "Specialist verification: "
                 ) + f"{verification}.",
             })
+        report["visual_validation"] = visual_validation
         if errors and state.get("retry_count", 0) < 1:
             feedback = " ".join(errors)
             print(f"[validation] retrying report: {feedback}")
-            return {
-                "validation_feedback": feedback,
-                "retry_count": state.get("retry_count", 0) + 1,
-            }
+            return {"validation_feedback": feedback, "retry_count": state.get("retry_count", 0) + 1}
         if not errors:
             return {"validation_feedback": None}
-
         feedback = " ".join(errors)
         print(f"[validation] retry exhausted: {feedback}")
         return {
