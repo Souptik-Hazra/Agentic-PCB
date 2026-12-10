@@ -18,7 +18,7 @@ class CacheService:
             1, int(ttl_seconds or os.getenv("PCB_CACHE_TTL_SECONDS", "3600"))
         )
         self.max_value_bytes = max(
-            1024, int(os.getenv("PCB_CACHE_MAX_VALUE_BYTES", str(2 * 1024 * 1024)))
+            1024, int(os.getenv("PCB_CACHE_MAX_VALUE_BYTES", str(8 * 1024 * 1024)))
         )
         self.client = None
         redis_url = url or os.getenv("REDIS_URL")
@@ -64,7 +64,7 @@ class CacheService:
             print(f"[cache] write failed; continuing without cache ({type(error).__name__})")
             return False
 
-    def acquire_lock(self, key: str, lease_seconds: int = 30) -> str | None:
+    def acquire_lock(self, key: str, lease_seconds: int = 600) -> str | None:
         if self.client is None:
             return None
         token = uuid.uuid4().hex
