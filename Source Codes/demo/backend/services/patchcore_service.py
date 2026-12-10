@@ -85,39 +85,39 @@ class PatchCoreService:
         torch.manual_seed(seed)
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         backbone = cls._build_backbone(pretrained=True).to(device).eval()
-        descriptors = []
+        descriptors_by_image = []
         with torch.inference_mode():
             for image in normal_images:
-                if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[2] != 3:
-                    raise ValueError("Normal training samples must be RGB images.")
+                if (not isinstance(image, np.ndarray) or image.ndim != 3
+                        or image.shape[2] != 3 or image.dtype != np.uint8):
+                    raise ValueError("Normal training samples must be RGB uint8 images.")
                 tensor = cls._tensor(image, device)
                 feature_map = cls._descriptors(backbone, tensor)
                 image_features = feature_map.permute(0, 2, 3, 1).reshape(-1, feature_map.shape[1])
-                # Bound host/device memory while preserving spatial diversity.
+                # Bound memory while sampling patches across the full image.
                 sample_count = min(256, image_features.shape[0])
                 sample_indices = torch.randperm(image_features.shape[0], device=device)[:sample_count]
-                descriptors.append(image_features[sample_indices].detach().cpu())
-        if not descriptors:
-            raise ValueError("No normal training images were provided.")
-        all_features = torch.cat(descriptors, dim=0)
-        if all_features.shape[0] < 2:
-            raise ValueError("At least two normal patch descriptors are required.")
+                descriptors_by_image.append(image_features[sample_indices].detach().cpu())
+
+        if len(descriptors_by_image) < 2:
+            raise ValueError("At least two normal images are required for image-level calibration.")
         if int(coreset_size) < 1:
             raise ValueError("coreset_size must be positive.")
 
-        # Hold out normal descriptors for threshold estimation. Using the same
-        # descriptors for the bank and threshold can produce zero distances.
-        permutation = torch.randperm(all_features.shape[0])
-        calibration_count = max(1, int(round(all_features.shape[0] * 0.2)))
-        calibration_count = min(calibration_count, all_features.shape[0] - 1)
-        calibration_features = all_features[permutation[:calibration_count]]
-        bank_features = all_features[permutation[calibration_count:]]
+        # Keep entire images out of the memory bank for threshold calibration.
+        image_order = torch.randperm(len(descriptors_by_image)).tolist()
+        calibration_count = max(1, int(round(len(image_order) * 0.2)))
+        calibration_count = min(calibration_count, len(image_order) - 1)
+        calibration_images = [descriptors_by_image[i] for i in image_order[:calibration_count]]
+        bank_images = [descriptors_by_image[i] for i in image_order[calibration_count:]]
+        bank_features = torch.cat(bank_images, dim=0)
+        calibration_features = torch.cat(calibration_images, dim=0)
         count = min(int(coreset_size), bank_features.shape[0])
         indices = torch.randperm(bank_features.shape[0])[:count]
         memory_bank = bank_features[indices].to(device).contiguous()
 
-        # Initial normal-only threshold; calibrate on a separate validation set
-        # before using anomaly scores operationally.
+        # Initial normal-only threshold from held-out normal images. This is
+        # not a substitute for calibration on a separate validation dataset.
         calibration_sample = calibration_features[
             ::max(1, calibration_features.shape[0] // 5000)
         ].to(device)
@@ -135,7 +135,9 @@ class PatchCoreService:
             "coreset_size": count,
             "training_mode": "normal_only",
         }, output)
-        return {"checkpoint": str(output), "normal_patch_count": int(all_features.shape[0]),
+        return {"checkpoint": str(output), "normal_patch_count": int(sum(item.shape[0] for item in descriptors_by_image)),
+                "calibration_image_count": calibration_count,
+                "memory_bank_image_count": len(bank_images),
                 "coreset_size": count, "initial_threshold": threshold}
 
     def predict(self, image_rgb: np.ndarray):
