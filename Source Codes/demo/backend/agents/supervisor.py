@@ -94,13 +94,32 @@ class SupervisorAgent:
             for field, expected_type in required_fields.items()
             if not isinstance(report.get(field), expected_type)
         ]
-        detections = {
-            str(detection["detection_id"]).strip().casefold(): detection
-            for detection in state.get("detections", [])
-            if detection.get("detection_id")
+        # Build the validation index from every available candidate source.
+        # This keeps anomaly-only regions valid even if a specialist did not
+        # copy them into the legacy detector list.
+        detection_sources = [
+            *(state.get("detections") or []),
+            *(state.get("region_candidates") or []),
+        ]
+        for finding in (state.get("agent_findings") or {}).values():
+            detection_sources.extend((finding or {}).get("filtered_detections", []))
+
+        detections = {}
+        for detection in detection_sources:
+            detection_id = detection.get("detection_id") or detection.get("region_id")
+            if detection_id:
+                canonical_id = str(detection_id).strip()
+                detections.setdefault(canonical_id.casefold(), {
+                    **detection,
+                    "detection_id": canonical_id,
+                })
+
+        attached_ids = {
+            str(value).strip().casefold()
+            for value in (state.get("report_attached_crop_ids") or [])
+            if value is not None and str(value).strip()
         }
-        expected_ids = {detection["detection_id"] for detection in detections.values()}
-        attached_ids = set(state.get("report_attached_crop_ids", []))
+        expected_ids = set(detections)
         expected_ids.update(attached_ids)
         reported_ids = set()
         visual_validation = report.get("visual_validation")
@@ -126,7 +145,7 @@ class SupervisorAgent:
             else:
                 item["class"] = expected_class
             status = item["status"].casefold()
-            has_crop = canonical_id in attached_ids
+            has_crop = canonical_id.casefold() in attached_ids
             if (has_crop and ("not visually inspected" in status or "no crop attached" in status)) or (
                 not has_crop and "confirm" in status and "not visually" not in status
             ):
@@ -140,7 +159,7 @@ class SupervisorAgent:
                 continue
             canonical_id = detection["detection_id"]
             verification = detection.get("verification") or "not provided"
-            has_crop = canonical_id in attached_ids
+            has_crop = canonical_id.casefold() in attached_ids
             visual_validation.append({
                 "id": canonical_id,
                 "class": detection.get("class_name") or "Unclassified anomaly",
