@@ -8,19 +8,23 @@ export default function AgentFindingsPanel({
   activeTab,
   hasResult,
   loading,
+  completed,
   onImageZoom,
 }) {
   const activeAgent = AGENTS.find((agent) => agent.key === activeTab);
 
   if (!hasResult || !activeFindings) {
+    const message = completed
+      ? 'This specialist was not invoked for this image because no matching candidate class required its analysis.'
+      : 'Upload a PCB image and click "Run Detection" to begin.';
     return loading ? (
       <div className="st-alert-info" style={{ marginBottom: '2rem' }}>
-        Analysing <strong>{activeAgent?.label}</strong> in parallel… Please wait.
+        Analysing <strong>{activeAgent?.label}</strong>… Please wait.
       </div>
     ) : (
       <div className="st-alert-info" style={{ marginBottom: '2rem' }}>
-        <strong>{activeAgent?.label}</strong> — Awaiting inspection.
-        Upload a PCB image and click "Run Detection" to begin.
+        <strong>{activeAgent?.label}</strong> — {completed ? 'Not routed' : 'Awaiting inspection'}.
+        {' '}{message}
       </div>
     );
   }
@@ -42,9 +46,9 @@ export default function AgentFindingsPanel({
             ? 'Unmodified trace crops with wider surrounding PCB context.'
             : activeTab === 'trace_integrity'
               ? 'No trace defects were detected, so no ROI processing was run.'
-            : hasDetections
-              ? 'Processed ROI: edge or threshold response with detected contours highlighted.'
-              : 'Full-board OpenCV preview; no assigned detections were available for ROI analysis.',
+              : hasDetections
+                ? 'Processed ROI: edge or threshold response with detected contours highlighted.'
+                : 'Full-board OpenCV preview; no assigned detections were available for ROI analysis.',
           emptyText: activeTab === 'trace_integrity' && !hasDetections
             ? 'No trace detections to process.'
             : 'OpenCV processing image is unavailable for this result.',
@@ -95,7 +99,7 @@ export default function AgentFindingsPanel({
         {activeFindings.filtered_detections?.length > 0 ? (
           <DetectionTable detections={activeFindings.filtered_detections} />
         ) : (
-          <div className="st-alert-info">No defects in this agent's assigned classes.</div>
+          <div className="st-alert-info">No candidates in this agent's assigned classes.</div>
         )}
       </Expander>
 
@@ -113,16 +117,10 @@ export default function AgentFindingsPanel({
               </thead>
               <tbody>
                 {activeFindings.opencv_evidence.map((evidence, index) => (
-                  <tr key={index}>
+                  <tr key={evidence.detection_id || index}>
                     <td>{evidence.detection_id}</td>
                     <td><strong>{evidence.class_name}</strong></td>
-                    <td>
-                      {evidence.verification ? (
-                        <span className={evidence.verification.toUpperCase().includes('CONFIRMED') ? 'badge-green' : ''}>
-                          {evidence.verification}
-                        </span>
-                      ) : '—'}
-                    </td>
+                    <td>{evidence.verification || '—'}</td>
                     <td>{formatEvidence(evidence.evidence)}</td>
                   </tr>
                 ))}
