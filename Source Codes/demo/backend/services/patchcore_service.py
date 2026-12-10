@@ -81,7 +81,11 @@ class PatchCoreService:
                     raise ValueError("Normal training samples must be RGB images.")
                 tensor = cls._tensor(image, device)
                 feature_map = cls._descriptors(backbone, tensor)
-                descriptors.append(feature_map.permute(0, 2, 3, 1).reshape(-1, feature_map.shape[1]))
+                image_features = feature_map.permute(0, 2, 3, 1).reshape(-1, feature_map.shape[1])
+                # Bound host/device memory while preserving spatial diversity.
+                sample_count = min(256, image_features.shape[0])
+                sample_indices = torch.randperm(image_features.shape[0], device=device)[:sample_count]
+                descriptors.append(image_features[sample_indices].detach().cpu())
         if not descriptors:
             raise ValueError("No normal training images were provided.")
         all_features = torch.cat(descriptors, dim=0)
@@ -90,13 +94,12 @@ class PatchCoreService:
         count = min(int(coreset_size), all_features.shape[0])
         if count < 1:
             raise ValueError("coreset_size must be positive.")
-        indices = torch.randperm(all_features.shape[0], device=device)[:count]
-        memory_bank = all_features[indices].contiguous()
+        indices = torch.randperm(all_features.shape[0])[:count]
+        memory_bank = all_features[indices].to(device).contiguous()
 
-        # Estimate a conservative normal-distance threshold using a deterministic
-        # subset of training descriptors; this is an initial threshold, not a
-        # calibrated defect probability.
-        sample = all_features[::max(1, all_features.shape[0] // 5000)]
+        # Estimate an initial normal-distance threshold on a bounded sample.
+        # This is not a calibrated defect probability.
+        sample = all_features[::max(1, all_features.shape[0] // 5000)].to(device)
         nearest = torch.cdist(sample, memory_bank).min(dim=1).values
         threshold = float(torch.quantile(nearest, 0.995).item())
         output = Path(output_path)
