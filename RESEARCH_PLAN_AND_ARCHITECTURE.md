@@ -944,3 +944,16 @@ The following items remain data- or experiment-dependent and must not be represe
 5. Adaptive routing is based on known defect class. Unclassified anomaly candidates are routed to board-level review until structural evidence or labels justify specialist assignment.
 
 Tests have been added for report aggregation and anomaly-only validation, but the repository test suite and end-to-end graph have not been executed in this environment. Run the backend tests and a real inference smoke test before treating the branch as runtime-verified.
+
+
+### 14.6 Code-review corrections
+
+A follow-up code review on `feature/rcsia-implementation` corrected several implementation risks:
+
+- PatchCore threshold calibration now holds out complete normal images rather than calibrating against the same patch descriptors stored in the memory bank. A degenerate zero threshold is rejected.
+- PatchCore checkpoint loading uses PyTorch's restricted `weights_only=True` loader and validates checkpoint fields, input size, memory-bank shape and threshold before loading the model.
+- PatchCore inference validates RGB uint8 input. The optional anomaly model is disabled safely if its checkpoint cannot load, and inference errors no longer abort the supervised inspection path.
+- Unclassified anomaly candidates no longer appear as a `None` defect class in specialist class counts; report validation uses the consistent `Unclassified anomaly` label.
+- Added tests for PatchCore checkpoint/input validation and unclassified candidate counting.
+
+These corrections have been committed, but no GitHub Actions run was found for the reviewed commits and tests have not been executed in a local runtime. The branch remains unverified until backend tests and real model smoke tests are run.
