@@ -119,7 +119,7 @@ class SupervisorAgent:
                 errors.append(f"Unknown detection id '{detection_id}'.")
                 continue
             canonical_id = detection["detection_id"]
-            expected_class = detection.get("class_name") or "Unknown"
+            expected_class = detection.get("class_name") or "Unclassified anomaly"
             item["id"] = canonical_id
             if self._normalize_class(item["class"]) != self._normalize_class(expected_class):
                 errors.append(f"Class mismatch for {canonical_id}.")
