@@ -160,7 +160,7 @@ export default function Detection() {
             detections: payload.detections,
           };
           setResult((previous) => ({
-            ...(previous || {}),
+            ...previous,
             image_base64: payload.image_base64,
             detections: payload.detections,
           }));
@@ -171,7 +171,7 @@ export default function Detection() {
             performance: payload.performance,
           };
           setResult((previous) => ({
-            ...(previous || {}),
+            ...previous,
             final_report: payload.final_report,
             performance: payload.performance,
           }));
