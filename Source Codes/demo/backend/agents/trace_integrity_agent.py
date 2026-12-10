@@ -69,10 +69,6 @@ class TraceIntegrityAgent(BaseAgent):
             crop = self.extract_crop(image, detection["bbox"], padding=40)
 
             if roi_evidence is not None:
-                # Active OpenCV verification logic
-                edge_density = roi_evidence.get("edge_density", 0.0)
-                line_count = roi_evidence.get("line_count", 0)
-
                 status = (
                     "CANDIDATE (Generic edge/line measurements recorded; "
                     "trace identity and electrical continuity are not verified)"
