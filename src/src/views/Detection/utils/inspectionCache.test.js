@@ -46,3 +46,20 @@ test('expired entries are treated as cache misses', () => {
     Date.now = originalNow;
   }
 });
+
+test('cache evicts least-recently-used entries above its limit', () => {
+  for (let index = 0; index < 11; index += 1) {
+    setCachedInspection(`lru-${index}`, { final_report: { index } });
+  }
+
+  assert.equal(getCachedInspection('lru-0'), null);
+  assert.deepEqual(getCachedInspection('lru-10'), { final_report: { index: 10 } });
+});
+
+test('uncloneable values are ignored without throwing', () => {
+  const key = 'uncloneable-result';
+  const circular = { final_report: {} };
+  circular.final_report.self = circular;
+  assert.doesNotThrow(() => setCachedInspection(key, circular));
+  assert.equal(getCachedInspection(key), null);
+});
