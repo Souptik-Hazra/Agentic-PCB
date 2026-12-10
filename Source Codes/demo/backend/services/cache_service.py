@@ -13,12 +13,21 @@ from typing import Any
 
 
 class CacheService:
+    @staticmethod
+    def _positive_int(value: Any, default: int, minimum: int = 1) -> int:
+        try:
+            return max(minimum, int(value))
+        except (TypeError, ValueError):
+            return default
+
     def __init__(self, url: str | None = None, ttl_seconds: int | None = None):
-        self.ttl_seconds = max(
-            1, int(ttl_seconds or os.getenv("PCB_CACHE_TTL_SECONDS", "3600"))
+        self.ttl_seconds = self._positive_int(
+            ttl_seconds or os.getenv("PCB_CACHE_TTL_SECONDS", "3600"), 3600
         )
-        self.max_value_bytes = max(
-            1024, int(os.getenv("PCB_CACHE_MAX_VALUE_BYTES", str(8 * 1024 * 1024)))
+        self.max_value_bytes = self._positive_int(
+            os.getenv("PCB_CACHE_MAX_VALUE_BYTES", str(8 * 1024 * 1024)),
+            8 * 1024 * 1024,
+            minimum=1024,
         )
         self.client = None
         redis_url = url or os.getenv("REDIS_URL")
@@ -49,7 +58,8 @@ class CacheService:
             value = self.client.get(key)
             return json.loads(value) if value else None
         except Exception as error:
-            print(f"[cache] read failed; treating as miss ({type(error).__name__})")
+            self.client = None
+            print(f"[cache] read failed; caching disabled ({type(error).__name__})")
             return None
 
     def set_json(self, key: str, value: Any) -> bool:
@@ -61,7 +71,8 @@ class CacheService:
                 return False
             return bool(self.client.set(key, encoded, ex=self.ttl_seconds))
         except Exception as error:
-            print(f"[cache] write failed; continuing without cache ({type(error).__name__})")
+            self.client = None
+            print(f"[cache] write failed; caching disabled ({type(error).__name__})")
             return False
 
     def acquire_lock(self, key: str, lease_seconds: int = 600) -> str | None:
@@ -74,7 +85,8 @@ class CacheService:
             )
             return token if acquired else None
         except Exception as error:
-            print(f"[cache] lock unavailable ({type(error).__name__})")
+            self.client = None
+            print(f"[cache] lock unavailable; caching disabled ({type(error).__name__})")
             return None
 
     def wait_for_json(self, key: str, timeout_seconds: float = 15.0) -> Any | None:
@@ -98,4 +110,5 @@ class CacheService:
                 token,
             )
         except Exception as error:
+            self.client = None
             print(f"[cache] lock release failed ({type(error).__name__})")
