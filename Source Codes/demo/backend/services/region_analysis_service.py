@@ -190,10 +190,16 @@ class RegionAnalysisService:
             })
 
         line_records = []
-        for line in lines if lines is not None else []:
-            coordinates = np.asarray(line).reshape(-1)
-            if coordinates.size != 4:
-                continue
+        if lines is not None:
+            line_array = np.asarray(lines)
+            if line_array.size % 4 == 0:
+                line_array = line_array.reshape(-1, 4)
+            else:
+                line_array = np.empty((0, 4), dtype=np.int32)
+        else:
+            line_array = np.empty((0, 4), dtype=np.int32)
+
+        for coordinates in line_array:
             lx1, ly1, lx2, ly2 = map(int, coordinates)
             dx, dy = lx2 - lx1, ly2 - ly1
             line_records.append({
