@@ -124,7 +124,11 @@ class BaseAgent:
     def build_findings(self, image, detections, evidence, analysis, crops=None, opencv_image=None, region_contexts=None):
         """Return findings including annotated image and cropped defect patches."""
         visualization_started = time.perf_counter()
-        annotated_image = draw_predictions(image, detections)
+        annotated_image = draw_predictions(
+            image,
+            [d for d in detections if d.get("class_id") is not None
+             and d.get("class_name") is not None and d.get("confidence") is not None],
+        )
         return {
             "agent_name": self.AGENT_NAME,
             "assigned_classes": sorted(self.TARGET_CLASSES),
