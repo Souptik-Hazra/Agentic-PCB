@@ -1,8 +1,10 @@
 import io
 import json
 import base64
+import hashlib
 import threading
 import time
+import os
 import numpy as np
 from PIL import Image
 from fastapi import FastAPI, UploadFile, File, HTTPException
@@ -10,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from backend.services.agent_service import AgentService
 from backend.services.visualization_service import draw_predictions
+from backend.services.cache_service import CacheService
 
 app = FastAPI(title="PCB Inspection API")
 MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
@@ -25,6 +28,26 @@ app.add_middleware(
 
 _agent_service = None
 _service_lock = threading.Lock()
+_cache_service = None
+_cache_lock = threading.Lock()
+
+
+def get_cache_service():
+    global _cache_service
+    if _cache_service is None:
+        with _cache_lock:
+            if _cache_service is None:
+                _cache_service = CacheService()
+    return _cache_service
+
+
+def inspection_cache_key(image_rgb, threshold):
+    digest = hashlib.sha256()
+    digest.update(str(image_rgb.shape).encode("ascii"))
+    digest.update(image_rgb.tobytes())
+    digest.update(f"|threshold={threshold:.6f}".encode("ascii"))
+    digest.update(os.getenv("PCB_MODEL_CACHE_VERSION", "v1").encode("utf-8"))
+    return f"pcb:inspection:{digest.hexdigest()}"
 
 
 def get_service():
@@ -131,7 +154,7 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                         agent_key, findings_key = _NODE_TO_AGENT[node_name]
                         findings = node_output.get(findings_key)
                         if findings is not None:
-                            yield _sse_event("agent", {
+                            yield emit("agent", {
                                 "agent_key": agent_key,
                                 "findings": serialize_agent_findings(findings),
                             })
@@ -139,7 +162,7 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                     elif node_name == "aggregate_specialists":
                         detections = node_output.get("detections", detections)
                         annotated_main = main_img_future.result() if main_img_future else draw_predictions(image_rgb, detections)
-                        yield _sse_event("overall", {
+                        yield emit("overall", {
                             "image_base64": to_base64_jpeg(annotated_main),
                             "detections": detections,
                         })
@@ -153,19 +176,22 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                         if not node_output.get("validation_feedback"):
                             performance["total_inspection_s"] = time.perf_counter() - started
                             completion_sent = True
-                            yield _sse_event("complete", {
+                            yield emit("complete", {
                                 "final_report": final_report,
                                 "performance": performance,
                             })
             if not completion_sent:
                 performance["total_inspection_s"] = time.perf_counter() - started
-                yield _sse_event("complete", {
+                yield emit("complete", {
                     "final_report": final_report,
                     "performance": performance,
                 })
+            if cache_events and cache_events[-1]["event"] == "complete":
+                cache.set_json(cache_key, cache_events)
         except Exception as exc:
-            yield _sse_event("error", {"detail": str(exc)})
+            yield emit("error", {"detail": str(exc)})
         finally:
+            cache.release_lock(lock_key, lock_token)
             if main_img_future is not None and not main_img_future.done():
                 main_img_future.cancel()
 
