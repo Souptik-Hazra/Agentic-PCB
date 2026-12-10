@@ -912,3 +912,35 @@ Image-only OpenCV rules that previously used the word "CONFIRMED" have been rela
 New integration tests cover specialist selection from CGCV records, matching context selection, and retention of unclassified anomaly candidates. These tests have been added but have not yet been executed in a project runtime.
 
 **Still not implemented:** a trained anomaly detector, semantic trace/pad/hole extraction, calibrated confidence gates, design-reference comparison, validated structural-impact scoring, evidence-based adaptive specialist routing, and end-to-end runtime validation.
+
+
+### 14.3 Adaptive specialist routing and evidence-bound reporting
+
+The graph now selects specialist nodes from the known detector classes present in the region set. The board-level agent always runs. Trace analysis is routed for Open_circuit/Short, copper analysis for Spur/Spurious_copper, and hole/edge analysis for Missing_hole/Mouse_bite. Anomaly-only regions remain unclassified and are retained for board-level review; the router does not invent a semantic class.
+
+The specialist OpenCV outputs were revised to report measured image geometry as candidate evidence. Generic edge density, Hough segments and contours are not treated as proof of an open circuit, electrical short, isolated copper, missing drill aperture or board-edge damage. The board summary reports candidate distribution only and no longer describes it as manufacturing exposure.
+
+Report aggregation now retains anomaly-only region IDs. The report payload includes the RCSIA measurements, observations, uncertainty and reference/impact status. Report validation handles absent visual-validation lists and classless anomaly regions.
+
+### 14.4 Optional PatchCore pathway
+
+An optional ResNet18 feature-memory-bank anomaly pathway and normal-only training entry point have been added:
+
+- Source Codes/demo/backend/services/patchcore_service.py
+- Source Codes/demo/backend/scripts/train_patchcore.py
+
+The graph invokes this pathway only when PCB_ANOMALY_CHECKPOINT points to an existing trained checkpoint. Without a checkpoint, anomaly inference is explicitly marked disabled and the known-defect pathway continues to run. The training script requires a user-supplied directory of curated normal images and must not be pointed at the six labelled defect folders.
+
+The memory-bank distance is an anomaly score, not a defect probability. The initial threshold is estimated from training-normal descriptors and still requires validation-set calibration and held-out evaluation. No checkpoint has been trained or committed as part of this code change.
+
+### 14.5 Current implementation limits and required validation
+
+The following items remain data- or experiment-dependent and must not be represented as completed results:
+
+1. The repository's PCB_DATASET inventory has not yet established a curated, defect-free image set suitable for PatchCore. The PCB_USED folder name alone is not evidence that its contents are normal.
+2. Semantic segmentation/classification of traces, copper regions, pads and holes is not implemented. RCSIA now records contour/line image primitives and geometric proximity relationships, but does not assign PCB structure identities.
+3. Reference-layout comparison, physical calibration, netlist connectivity verification and validated structural-impact scoring require corresponding design data, calibration or expert annotations.
+4. PatchCore threshold calibration, model training, inference quality and anomaly metrics require normal training images, validation anomalies and an untouched test split.
+5. Adaptive routing is based on known defect class. Unclassified anomaly candidates are routed to board-level review until structural evidence or labels justify specialist assignment.
+
+Tests have been added for report aggregation and anomaly-only validation, but the repository test suite and end-to-end graph have not been executed in this environment. Run the backend tests and a real inference smoke test before treating the branch as runtime-verified.
