@@ -22,8 +22,11 @@ def main():
     parser.add_argument("--normal-dir", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--coreset-size", type=int, default=4096)
+    parser.add_argument("--confirm-normal-only", action="store_true")
     args = parser.parse_args()
 
+    if not args.confirm_normal_only:
+        parser.error("Pass --confirm-normal-only after verifying every image is defect-free.")
     if not args.normal_dir.is_dir():
         parser.error(f"Normal image directory does not exist: {args.normal_dir}")
     paths = sorted(
