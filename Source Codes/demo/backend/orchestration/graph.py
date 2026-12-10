@@ -5,6 +5,7 @@ from backend.services.report_service import MAX_LLM_REQUESTS_PER_INSPECTION
 from backend.orchestration.state import PCBInspectionState
 from backend.services.region_analysis_service import RegionAnalysisService
 
+
 def build_inspection_graph(
     detector,
     trace_agent,
@@ -40,6 +41,24 @@ def build_inspection_graph(
             "cgcv_summary": result["summary"],
             "performance": {"region_analysis_s": duration},
         }
+
+    def route_specialists(state: PCBInspectionState):
+        classes = {
+            candidate.get("class_name")
+            for candidate in state.get("region_candidates", [])
+            if candidate.get("class_name")
+        }
+        routes = ["board_analysis"]
+        if classes.intersection({"Open_circuit", "Short"}):
+            routes.append("trace_analysis")
+        if classes.intersection({"Spur", "Spurious_copper"}):
+            routes.append("copper_analysis")
+        if classes.intersection({"Missing_hole", "Mouse_bite"}):
+            routes.append("hole_edge_analysis")
+        # Anomaly-only candidates have no defensible semantic class. They are
+        # retained for board-level review rather than guessed into a specialist.
+        print(f"[routing] selected_specialists={','.join(routes)}")
+        return routes
 
     def analysis_node(agent, findings_key, metric):
         def run(state: PCBInspectionState):
@@ -116,37 +135,31 @@ def build_inspection_graph(
         return END
 
     workflow = StateGraph(PCBInspectionState)
-
-    # Nodes
     workflow.add_node("detect", detect)
     workflow.add_node("region_analysis", analyse_regions)
     workflow.add_node("trace_analysis", analysis_node(trace_agent, "trace_findings", "trace_integrity"))
     workflow.add_node("copper_analysis", analysis_node(copper_agent, "copper_findings", "copper_geometry"))
-    workflow.add_node(
-        "hole_edge_analysis",
-        analysis_node(hole_edge_agent, "hole_edge_findings", "hole_edge_integrity"),
-    )
+    workflow.add_node("hole_edge_analysis", analysis_node(hole_edge_agent, "hole_edge_findings", "hole_edge_integrity"))
     workflow.add_node("board_analysis", analysis_node(board_agent, "board_findings", "board_assessment"))
     workflow.add_node("aggregate_specialists", aggregate_specialists)
     if report_service is not None:
         workflow.add_node("report_service", report_generation)
         workflow.add_node("validate_report", validate_report)
 
-    # Parallel Execution Pipeline
     workflow.add_edge(START, "detect")
-
-    # Fan-out: All 4 specialist agents execute concurrently in parallel
     workflow.add_edge("detect", "region_analysis")
-    workflow.add_edge("region_analysis", "trace_analysis")
-    workflow.add_edge("region_analysis", "copper_analysis")
-    workflow.add_edge("region_analysis", "hole_edge_analysis")
-    workflow.add_edge("region_analysis", "board_analysis")
-
-    # Fan-in: Wait for all 4 parallel agents to complete
-    workflow.add_edge("trace_analysis", "aggregate_specialists")
-    workflow.add_edge("copper_analysis", "aggregate_specialists")
-    workflow.add_edge("hole_edge_analysis", "aggregate_specialists")
-    workflow.add_edge("board_analysis", "aggregate_specialists")
+    workflow.add_conditional_edges(
+        "region_analysis",
+        route_specialists,
+        {
+            "trace_analysis": "trace_analysis",
+            "copper_analysis": "copper_analysis",
+            "hole_edge_analysis": "hole_edge_analysis",
+            "board_analysis": "board_analysis",
+        },
+    )
+    for node in ("trace_analysis", "copper_analysis", "hole_edge_analysis", "board_analysis"):
+        workflow.add_edge(node, "aggregate_specialists")
 
     if report_service is None:
         workflow.add_edge("aggregate_specialists", END)
@@ -158,5 +171,4 @@ def build_inspection_graph(
             route_after_validation,
             {"report_service": "report_service", END: END},
         )
-
     return workflow.compile()
