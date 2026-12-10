@@ -58,8 +58,6 @@ class HoleEdgeIntegrityAgent(BaseAgent):
             crop = self.extract_crop(image, detection["bbox"])
 
             if roi_evidence is not None:
-                shapes = roi_evidence.get("contours", [])
-
                 status = (
                     "CANDIDATE (Contour shape measurements recorded; hole/pad identity "
                     "or board-edge deviation requires a design/reference comparison)"
