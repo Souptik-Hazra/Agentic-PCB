@@ -143,7 +143,7 @@ class SupervisorAgent:
             has_crop = canonical_id in attached_ids
             visual_validation.append({
                 "id": canonical_id,
-                "class": detection.get("class_name") or "Unknown",
+                "class": detection.get("class_name") or "Unclassified anomaly",
                 "status": "Inconclusive" if has_crop else "Not visually inspected (no crop attached)",
                 "observation": (
                     "Provider omitted an assessment for the attached crop; "
