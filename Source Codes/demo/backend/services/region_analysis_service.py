@@ -84,14 +84,15 @@ class RegionAnalysisService:
         return candidates
 
     def apply_cgcv(self, candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Associate overlapping pathway candidates without discarding unmatched ones.
+        """Associate pathway outputs into one region record without score fusion.
 
-        Raw detector confidence and anomaly scores are not combined. A matched
-        pair is marked as corroborated evidence, not as a confirmed defect.
+        Matched detector/anomaly evidence becomes one candidate with both
+        pathway records preserved. Unmatched candidates remain independent.
         """
         known = [c for c in candidates if "known_detector" in c["source_pathways"]]
         anomalies = [c for c in candidates if "anomaly_detector" in c["source_pathways"]]
         matched_anomalies: set[str] = set()
+        output: list[dict[str, Any]] = []
 
         for known_candidate in known:
             best = None
@@ -104,22 +105,28 @@ class RegionAnalysisService:
                 )
                 if overlap > best_iou:
                     best, best_iou = anomaly_candidate, overlap
+
+            candidate = dict(known_candidate)
             if best is not None and best_iou >= self.match_iou_threshold:
-                known_candidate["matched_region_ids"].append(best["region_id"])
-                known_candidate["verification_state"] = "corroborated_candidate"
-                known_candidate["association_iou"] = round(best_iou, 4)
-                best["matched_region_ids"].append(known_candidate["region_id"])
-                best["verification_state"] = "corroborated_candidate"
-                best["association_iou"] = round(best_iou, 4)
+                candidate["source_pathways"] = ["known_detector", "anomaly_detector"]
+                candidate["verification_state"] = "corroborated_candidate"
+                candidate["matched_region_ids"] = [best["region_id"]]
+                candidate["association_iou"] = round(best_iou, 4)
+                candidate["anomaly_score"] = best.get("anomaly_score")
+                candidate["anomaly_bbox_xyxy"] = best["bbox_xyxy"]
+                candidate["anomaly_region_id"] = best["region_id"]
                 matched_anomalies.add(best["region_id"])
             else:
-                known_candidate["verification_state"] = "detector_only_candidate"
+                candidate["verification_state"] = "detector_only_candidate"
+            output.append(candidate)
 
         for anomaly_candidate in anomalies:
             if anomaly_candidate["region_id"] not in matched_anomalies:
-                anomaly_candidate["verification_state"] = "anomaly_only_candidate"
+                candidate = dict(anomaly_candidate)
+                candidate["verification_state"] = "anomaly_only_candidate"
+                output.append(candidate)
 
-        return candidates
+        return output
 
     def _analyse_context(self, image: np.ndarray, candidate: dict[str, Any]) -> dict[str, Any]:
         height, width = image.shape[:2]
