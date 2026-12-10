@@ -9,6 +9,7 @@ import PageHeader from './Detection/components/PageHeader';
 import PreviewCard from './Detection/components/PreviewCard';
 import SectionHeader from './Detection/components/SectionHeader';
 import { AGENTS, MAX_IMAGE_SIZE_BYTES, MAX_IMAGE_SIZE_MB } from './Detection/constants';
+import { createInspectionCacheKey, getCachedInspection, setCachedInspection } from './Detection/utils/inspectionCache';
 
 function parseSseEvent(rawEvent) {
   if (!rawEvent.trim()) return null;
@@ -88,8 +89,22 @@ export default function Detection() {
 
     const formData = new FormData();
     formData.append('file', file);
+    let streamedResult = { agent_findings: {} };
 
     try {
+      const cacheKey = await createInspectionCacheKey(file, threshold);
+      const cachedResult = getCachedInspection(cacheKey);
+      if (cachedResult) {
+        cachedResult.performance = {
+          ...(cachedResult.performance || {}),
+          cache_hit: true,
+          cache_layer: 'frontend',
+        };
+        setResult(cachedResult);
+        setCompleted(true);
+        return;
+      }
+
       let response;
       try {
         response = await fetch(`/api/detect/stream?threshold=${threshold.toFixed(2)}`, {
@@ -126,20 +141,34 @@ export default function Detection() {
           throw new Error(payload.detail || 'Streaming detection failed.');
         }
         if (eventName === 'agent') {
-          setResult((previous) => ({
-            ...(previous || {}),
+          streamedResult = {
+            ...streamedResult,
             agent_findings: {
-              ...(previous?.agent_findings || {}),
+              ...streamedResult.agent_findings,
               [payload.agent_key]: payload.findings,
             },
+          };
+          setResult((previous) => ({
+            ...(previous || {}),
+            agent_findings: streamedResult.agent_findings,
           }));
         } else if (eventName === 'overall') {
+          streamedResult = {
+            ...streamedResult,
+            image_base64: payload.image_base64,
+            detections: payload.detections,
+          };
           setResult((previous) => ({
             ...(previous || {}),
             image_base64: payload.image_base64,
             detections: payload.detections,
           }));
         } else if (eventName === 'complete') {
+          streamedResult = {
+            ...streamedResult,
+            final_report: payload.final_report,
+            performance: payload.performance,
+          };
           setResult((previous) => ({
             ...(previous || {}),
             final_report: payload.final_report,
@@ -161,6 +190,10 @@ export default function Detection() {
       }
       if (buffer.trim()) {
         applyEvent(buffer);
+      }
+      if (streamedResult.final_report) {
+        const cacheKey = await createInspectionCacheKey(file, threshold);
+        setCachedInspection(cacheKey, streamedResult);
       }
     } catch (requestError) {
       if (requestError.name === 'AbortError') return;
