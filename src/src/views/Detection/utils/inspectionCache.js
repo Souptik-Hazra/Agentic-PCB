@@ -1,0 +1,44 @@
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 10;
+const inspectionCache = new Map();
+
+export async function createInspectionCacheKey(file, threshold) {
+  if (!file || !globalThis.crypto?.subtle) return null;
+
+  const bytes = await file.arrayBuffer();
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  const hash = Array.from(new Uint8Array(digest), (value) =>
+    value.toString(16).padStart(2, '0')
+  ).join('');
+
+  return `pcb-inspection:${hash}:threshold=${Number(threshold).toFixed(2)}`;
+}
+
+export function getCachedInspection(key) {
+  if (!key) return null;
+  const entry = inspectionCache.get(key);
+  if (!entry) return null;
+
+  if (Date.now() - entry.createdAt > CACHE_TTL_MS) {
+    inspectionCache.delete(key);
+    return null;
+  }
+
+  inspectionCache.delete(key);
+  inspectionCache.set(key, entry);
+  return structuredClone(entry.result);
+}
+
+export function setCachedInspection(key, result) {
+  if (!key || !result?.final_report) return;
+
+  inspectionCache.delete(key);
+  inspectionCache.set(key, {
+    createdAt: Date.now(),
+    result: structuredClone(result),
+  });
+
+  while (inspectionCache.size > MAX_CACHE_ENTRIES) {
+    inspectionCache.delete(inspectionCache.keys().next().value);
+  }
+}
