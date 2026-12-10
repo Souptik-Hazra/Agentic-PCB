@@ -43,6 +43,8 @@ Bump **both** `PCB_MODEL_CACHE_VERSION` and `VITE_PCB_MODEL_CACHE_VERSION` toget
 - This caches the serialized streaming response, including image previews. Large responses may exceed the configured size limit and will simply not be cached.
 - Redis is not durable storage and must not be treated as the authoritative inspection history.
 - Redis failure never substitutes a cached or fabricated result; it falls back to a fresh inspection.
+- The API loads the demo `.env` before creating the Redis client or calculating cache keys, so `REDIS_URL` and `PCB_MODEL_CACHE_VERSION` apply to the first request.
+- Corrupt JSON and unserializable/invalid-Unicode payloads are skipped without disabling an otherwise healthy Redis connection.
 - Do not expose Redis publicly. Use authentication and network restrictions in deployed environments.
 
 ## Tests
@@ -53,7 +55,7 @@ From the repository root:
 cd src
 npm test
 cd ../"Source Codes/demo"
-python -m pytest backend/tests/test_cache_service.py -q
+python -m pytest backend/tests/test_cache_service.py backend/tests/test_api_cache.py -q
 ```
 
 The frontend tests use Node's built-in test runner; the backend tests use pytest and a fake Redis client, so they do not require a running Redis server.
