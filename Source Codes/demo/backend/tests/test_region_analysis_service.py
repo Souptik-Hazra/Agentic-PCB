@@ -121,3 +121,38 @@ def test_empty_image_dimensions_are_rejected():
     service = RegionAnalysisService()
     with pytest.raises(ValueError, match="dimensions must be positive"):
         service.analyse(np.zeros((0, 10, 3), dtype=np.uint8), [])
+
+
+@pytest.mark.parametrize(
+    "hough_lines",
+    [
+        np.array([[[10, 10, 30, 30]]], dtype=np.int32),
+        np.array([[10, 10, 30, 30]], dtype=np.int32),
+        np.array([10, 10, 30, 30], dtype=np.int32),
+    ],
+)
+def test_hough_line_output_shapes_are_handled(monkeypatch, hough_lines):
+    service = RegionAnalysisService()
+    image = np.zeros((100, 120, 3), dtype=np.uint8)
+    monkeypatch.setattr(
+        "backend.services.region_analysis_service.cv2.HoughLinesP",
+        lambda *args, **kwargs: hough_lines,
+    )
+
+    result = service.analyse(
+        image,
+        [{
+            "detection_id": "det_line",
+            "class_id": 1,
+            "class_name": "Short",
+            "confidence": 0.9,
+            "bbox": [20, 20, 40, 40],
+        }],
+    )
+
+    line_segments = result["region_contexts"][0]["image_primitives"]["line_segments"]
+    assert len(line_segments) == 1
+    assert line_segments[0]["start_xy"] == [10 + result["region_contexts"][0]["context_bbox_xyxy"][0],
+                                               10 + result["region_contexts"][0]["context_bbox_xyxy"][1]]
+    assert line_segments[0]["end_xy"] == [30 + result["region_contexts"][0]["context_bbox_xyxy"][0],
+                                             30 + result["region_contexts"][0]["context_bbox_xyxy"][1]]
