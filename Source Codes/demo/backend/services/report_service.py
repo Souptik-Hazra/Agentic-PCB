@@ -62,14 +62,25 @@ class ReportService:
                 "detections": [
                     {
                         "id": detection.get("detection_id"),
-                        "class": detection.get("class_name"),
-                        "confidence": round(float(detection.get("confidence", 0.0)), 3),
+                        "class": detection.get("class_name") or "Unclassified anomaly",
+                        "confidence": round(float(detection["confidence"]), 3) if detection.get("confidence") is not None else None,
                         "bbox": [round(float(value), 1) for value in detection.get("bbox", [])],
                         "verification": detection.get("verification", ""),
                     }
                     for detection in finding.get("filtered_detections", [])
                 ],
                 "analysis": finding.get("analysis", ""),
+                "region_contexts": [
+                    {
+                        "region_id": context.get("region_id"),
+                        "measurements": context.get("measurements", {}),
+                        "observations": context.get("observations", []),
+                        "uncertainty": context.get("uncertainty", []),
+                        "reference_comparison": context.get("reference_comparison"),
+                        "impact_assessment": context.get("impact_assessment"),
+                    }
+                    for context in finding.get("region_contexts", [])
+                ],
             }
         return summary
 
