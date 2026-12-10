@@ -59,9 +59,6 @@ class CopperGeometryAgent(BaseAgent):
             crop = self.extract_crop(image, detection["bbox"])
 
             if roi_evidence is not None:
-                shapes = roi_evidence.get("contours", [])
-                max_area = max([s["area"] for s in shapes], default=0.0)
-
                 status = (
                     "CANDIDATE (Contour geometry measured; copper identity and "
                     "design-rule deviation require reference verification)"
