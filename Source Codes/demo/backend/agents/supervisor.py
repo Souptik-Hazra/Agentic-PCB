@@ -53,7 +53,17 @@ class SupervisorAgent:
             "hole_edge_integrity": state.get("hole_edge_findings"),
             "board_assessment": state.get("board_findings"),
         }
-        detections = state.get("detections", [])
+        detections_by_id = {
+            item.get("detection_id"): dict(item)
+            for item in state.get("detections", [])
+            if item.get("detection_id")
+        }
+        board_findings = agent_findings.get("board_assessment") or {}
+        for item in board_findings.get("filtered_detections", []):
+            detection_id = item.get("detection_id")
+            if detection_id:
+                detections_by_id.setdefault(detection_id, dict(item))
+        detections = list(detections_by_id.values())
         verifications_by_id = {}
         for findings in agent_findings.values():
             for detection in (findings or {}).get("filtered_detections", []):
