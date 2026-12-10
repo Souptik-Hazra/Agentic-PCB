@@ -1,0 +1,221 @@
+"""Region-level candidate association and RCSIA context evidence.
+
+This first implementation deliberately reports image-derived geometry only.
+It does not label contours as traces/pads/holes or infer electrical impact.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+import cv2
+import numpy as np
+
+
+class RegionAnalysisService:
+    """Build common candidate records, apply CGCV and extract local context."""
+
+    def __init__(self, context_scale: float = 2.5, match_iou_threshold: float = 0.30):
+        if context_scale < 1.0:
+            raise ValueError("context_scale must be at least 1.0")
+        if not 0.0 <= match_iou_threshold <= 1.0:
+            raise ValueError("match_iou_threshold must be between 0 and 1")
+        self.context_scale = float(context_scale)
+        self.match_iou_threshold = float(match_iou_threshold)
+
+    @staticmethod
+    def _bbox(value: Any) -> list[float]:
+        if len(value) != 4:
+            raise ValueError("A candidate bbox must contain x1, y1, x2, y2")
+        box = [float(v) for v in value]
+        if box[2] <= box[0] or box[3] <= box[1]:
+            raise ValueError("Candidate bbox must have positive width and height")
+        return box
+
+    @staticmethod
+    def _iou(box_a: list[float], box_b: list[float]) -> float:
+        x1 = max(box_a[0], box_b[0])
+        y1 = max(box_a[1], box_b[1])
+        x2 = min(box_a[2], box_b[2])
+        y2 = min(box_a[3], box_b[3])
+        intersection = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+        area_a = (box_a[2] - box_a[0]) * (box_a[3] - box_a[1])
+        area_b = (box_b[2] - box_b[0]) * (box_b[3] - box_b[1])
+        union = area_a + area_b - intersection
+        return intersection / union if union > 0 else 0.0
+
+    def build_candidates(
+        self,
+        detections: list[dict[str, Any]],
+        anomaly_candidates: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Normalise detector and optional anomaly outputs into one schema."""
+        candidates: list[dict[str, Any]] = []
+        for index, detection in enumerate(detections or [], start=1):
+            box = self._bbox(detection["bbox"])
+            candidate_id = str(detection.get("detection_id") or f"det_{index:03d}")
+            candidates.append({
+                "region_id": candidate_id,
+                "source_pathways": ["known_detector"],
+                "bbox_xyxy": box,
+                "class_id": detection.get("class_id"),
+                "class_name": detection.get("class_name"),
+                "detector_confidence": float(detection["confidence"])
+                if detection.get("confidence") is not None else None,
+                "anomaly_score": None,
+                "verification_state": "detector_candidate_pending",
+                "matched_region_ids": [],
+            })
+
+        for index, anomaly in enumerate(anomaly_candidates or [], start=1):
+            box = self._bbox(anomaly["bbox"])
+            candidate_id = str(anomaly.get("region_id") or f"anom_{index:03d}")
+            candidates.append({
+                "region_id": candidate_id,
+                "source_pathways": ["anomaly_detector"],
+                "bbox_xyxy": box,
+                "class_id": None,
+                "class_name": None,
+                "detector_confidence": None,
+                "anomaly_score": float(anomaly["anomaly_score"])
+                if anomaly.get("anomaly_score") is not None else None,
+                "verification_state": "anomaly_candidate_pending",
+                "matched_region_ids": [],
+            })
+        return candidates
+
+    def apply_cgcv(self, candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Associate overlapping pathway candidates without discarding unmatched ones.
+
+        Raw detector confidence and anomaly scores are not combined. A matched
+        pair is marked as corroborated evidence, not as a confirmed defect.
+        """
+        known = [c for c in candidates if "known_detector" in c["source_pathways"]]
+        anomalies = [c for c in candidates if "anomaly_detector" in c["source_pathways"]]
+        matched_anomalies: set[str] = set()
+
+        for known_candidate in known:
+            best = None
+            best_iou = 0.0
+            for anomaly_candidate in anomalies:
+                if anomaly_candidate["region_id"] in matched_anomalies:
+                    continue
+                overlap = self._iou(
+                    known_candidate["bbox_xyxy"], anomaly_candidate["bbox_xyxy"]
+                )
+                if overlap > best_iou:
+                    best, best_iou = anomaly_candidate, overlap
+            if best is not None and best_iou >= self.match_iou_threshold:
+                known_candidate["matched_region_ids"].append(best["region_id"])
+                known_candidate["verification_state"] = "corroborated_candidate"
+                known_candidate["association_iou"] = round(best_iou, 4)
+                best["matched_region_ids"].append(known_candidate["region_id"])
+                best["verification_state"] = "corroborated_candidate"
+                best["association_iou"] = round(best_iou, 4)
+                matched_anomalies.add(best["region_id"])
+            else:
+                known_candidate["verification_state"] = "detector_only_candidate"
+
+        for anomaly_candidate in anomalies:
+            if anomaly_candidate["region_id"] not in matched_anomalies:
+                anomaly_candidate["verification_state"] = "anomaly_only_candidate"
+
+        return candidates
+
+    def _analyse_context(self, image: np.ndarray, candidate: dict[str, Any]) -> dict[str, Any]:
+        height, width = image.shape[:2]
+        x1, y1, x2, y2 = candidate["bbox_xyxy"]
+        centre_x, centre_y = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+        context_width = max(1.0, (x2 - x1) * self.context_scale)
+        context_height = max(1.0, (y2 - y1) * self.context_scale)
+        cx1 = max(0, int(np.floor(centre_x - context_width / 2.0)))
+        cy1 = max(0, int(np.floor(centre_y - context_height / 2.0)))
+        cx2 = min(width, int(np.ceil(centre_x + context_width / 2.0)))
+        cy2 = min(height, int(np.ceil(centre_y + context_height / 2.0)))
+        if cx2 <= cx1 or cy2 <= cy1:
+            raise ValueError(f"Invalid context crop for region {candidate['region_id']}")
+
+        context_crop = image[cy1:cy2, cx1:cx2].copy()
+        gray = cv2.cvtColor(context_crop, cv2.COLOR_RGB2GRAY)
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        edges = cv2.Canny(blurred, 50, 150)
+        contours, _ = cv2.findContours(
+            edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )
+        lines = cv2.HoughLinesP(
+            edges, 1, np.pi / 180, threshold=20,
+            minLineLength=max(10, min(context_crop.shape[:2]) // 20),
+            maxLineGap=5,
+        )
+        contour_areas = [
+            round(float(cv2.contourArea(contour)), 2)
+            for contour in contours
+            if cv2.contourArea(contour) > 0
+        ]
+        bbox_area = max(0.0, (x2 - x1) * (y2 - y1))
+
+        return {
+            "region_id": candidate["region_id"],
+            "bbox_xyxy": candidate["bbox_xyxy"],
+            "context_bbox_xyxy": [cx1, cy1, cx2, cy2],
+            "context_crop": context_crop,
+            "measurements": {
+                "bbox_width_px": round(x2 - x1, 2),
+                "bbox_height_px": round(y2 - y1, 2),
+                "bbox_area_px2": round(bbox_area, 2),
+                "context_width_px": cx2 - cx1,
+                "context_height_px": cy2 - cy1,
+                "edge_density": round(
+                    float(np.count_nonzero(edges) / edges.size), 5
+                ) if edges.size else 0.0,
+                "contour_count": len(contours),
+                "contour_areas_px2": contour_areas,
+                "line_segment_count": 0 if lines is None else int(len(lines)),
+            },
+            "coordinate_system": "original_image_pixels",
+            "physical_scale_available": False,
+            "structure_labels": [],
+            "observations": [
+                "Context crop and generic edge/contour measurements extracted.",
+                "Contours and line segments are not semantically classified as PCB structures.",
+            ],
+            "uncertainty": [
+                "Image-only measurements do not establish trace identity or electrical connectivity.",
+                "Physical dimensions require image calibration or design-reference data.",
+            ],
+            "reference_comparison": "not_performed",
+            "impact_assessment": "not_established",
+        }
+
+    def analyse(
+        self,
+        image: np.ndarray,
+        detections: list[dict[str, Any]],
+        anomaly_candidates: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        if not isinstance(image, np.ndarray) or image.ndim != 3 or image.shape[2] != 3:
+            raise ValueError("RCSIA expects an RGB image with three channels")
+        if image.dtype != np.uint8:
+            raise ValueError("RCSIA expects an RGB uint8 image")
+
+        candidates = self.build_candidates(detections, anomaly_candidates)
+        candidates = self.apply_cgcv(candidates)
+        contexts = [self._analyse_context(image, item) for item in candidates]
+        return {
+            "candidates": candidates,
+            "region_contexts": contexts,
+            "summary": {
+                "candidate_count": len(candidates),
+                "detector_candidate_count": sum(
+                    "known_detector" in c["source_pathways"] for c in candidates
+                ),
+                "anomaly_candidate_count": sum(
+                    "anomaly_detector" in c["source_pathways"] for c in candidates
+                ),
+                "corroborated_candidate_count": sum(
+                    c["verification_state"] == "corroborated_candidate"
+                    for c in candidates
+                ),
+                "context_analysis_count": len(contexts),
+                "semantic_structure_extraction": "not_implemented",
+            },
+        }
