@@ -132,8 +132,34 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
         final_report = None
         main_img_future = None
         completion_sent = False
+        cache = get_cache_service()
+        cache_key = inspection_cache_key(image_rgb, threshold)
+        lock_key = f"{cache_key}:lock"
+        lock_token = None
+        cache_events = []
+
+        def emit(event_name, payload):
+            cache_events.append({"event": event_name, "data": payload})
+            return _sse_event(event_name, payload)
+
+        def replay(events):
+            for item in events:
+                if isinstance(item, dict) and isinstance(item.get("event"), str):
+                    yield _sse_event(item["event"], item.get("data", {}))
 
         try:
+            cached_events = cache.get_json(cache_key)
+            if isinstance(cached_events, list):
+                yield from replay(cached_events)
+                return
+
+            lock_token = cache.acquire_lock(lock_key)
+            if cache.enabled and lock_token is None:
+                cached_events = cache.wait_for_json(cache_key)
+                if isinstance(cached_events, list):
+                    yield from replay(cached_events)
+                    return
+
             service = get_service()
             for update in service.full_graph.stream(
                 {"image": image_rgb, "threshold": threshold},
@@ -180,16 +206,19 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                                 "final_report": final_report,
                                 "performance": performance,
                             })
+
             if not completion_sent:
                 performance["total_inspection_s"] = time.perf_counter() - started
                 yield emit("complete", {
                     "final_report": final_report,
                     "performance": performance,
                 })
+
             if cache_events and cache_events[-1]["event"] == "complete":
                 cache.set_json(cache_key, cache_events)
+
         except Exception as exc:
-            yield emit("error", {"detail": str(exc)})
+            yield _sse_event("error", {"detail": str(exc)})
         finally:
             cache.release_lock(lock_key, lock_token)
             if main_img_future is not None and not main_img_future.done():
