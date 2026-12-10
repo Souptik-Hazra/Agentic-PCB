@@ -17,10 +17,9 @@ REDIS_URL=redis://localhost:6379/0
 PCB_CACHE_TTL_SECONDS=3600
 PCB_CACHE_MAX_VALUE_BYTES=8388608
 PCB_MODEL_CACHE_VERSION=v1
-VITE_PCB_MODEL_CACHE_VERSION=v1
 ```
 
-If `REDIS_URL` is unset, the Python Redis package is missing, or Redis cannot be reached, caching is disabled and the existing inspection pipeline runs normally.
+If `REDIS_URL` is unset, the Python Redis package is missing, or Redis cannot be reached, caching is disabled and the existing inspection pipeline runs normally. For Vite, copy `src/.env.example` to `src/.env` and keep its `VITE_PCB_MODEL_CACHE_VERSION` equal to the backend `PCB_MODEL_CACHE_VERSION`.
 
 ## Cache behaviour
 
@@ -33,7 +32,7 @@ If `REDIS_URL` is unset, the Python Redis package is missing, or Redis cannot be
 
 ## Frontend cache
 
-The React detection view also keeps up to 10 completed results in browser memory for 10 minutes. Its key uses the exact file SHA-256, confidence threshold and `VITE_PCB_MODEL_CACHE_VERSION`. This cache is cleared on page refresh and does not replace the backend cache. If Web Crypto is unavailable, the frontend simply skips its local cache.
+The React detection view also keeps up to 10 completed results in browser memory for 10 minutes. Configure its version in `src/.env` using `VITE_PCB_MODEL_CACHE_VERSION`. Its key uses the exact file SHA-256, confidence threshold and `VITE_PCB_MODEL_CACHE_VERSION`. This cache is cleared on page refresh and does not replace the backend cache. If Web Crypto is unavailable, the frontend simply skips its local cache.
 
 ## Invalidation
 
