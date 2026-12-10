@@ -6,13 +6,17 @@ const MODEL_CACHE_VERSION = import.meta.env.VITE_PCB_MODEL_CACHE_VERSION || 'v1'
 export async function createInspectionCacheKey(file, threshold) {
   if (!file || !globalThis.crypto?.subtle) return null;
 
-  const bytes = await file.arrayBuffer();
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  const hash = Array.from(new Uint8Array(digest), (value) =>
-    value.toString(16).padStart(2, '0')
-  ).join('');
+  try {
+    const bytes = await file.arrayBuffer();
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    const hash = Array.from(new Uint8Array(digest), (value) =>
+      value.toString(16).padStart(2, '0')
+    ).join('');
 
-  return `pcb-inspection:${MODEL_CACHE_VERSION}:${hash}:threshold=${Number(threshold).toFixed(2)}`;
+    return `pcb-inspection:${MODEL_CACHE_VERSION}:${hash}:threshold=${Number(threshold).toFixed(2)}`;
+  } catch {
+    return null;
+  }
 }
 
 export function getCachedInspection(key) {
