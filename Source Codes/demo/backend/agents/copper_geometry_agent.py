@@ -44,7 +44,7 @@ class CopperGeometryAgent(BaseAgent):
         filtered = self.get_detections(image, detections, region_candidates)
         evidence = []
         crops = []
-        confirmed_count = 0
+        measured_count = 0
         opencv_image = image.copy()
         if not filtered:
             height, width = image.shape[:2]
@@ -62,14 +62,11 @@ class CopperGeometryAgent(BaseAgent):
                 shapes = roi_evidence.get("contours", [])
                 max_area = max([s["area"] for s in shapes], default=0.0)
 
-                if max_area < 5.0:
-                    status = "LOW_RISK (Minor copper roughness < 5px)"
-                elif detection["class_name"] == "Spur":
-                    status = "CANDIDATE (Contour geometry requires structural/reference verification)"
-                    confirmed_count += 1
-                else:  # Spurious_copper
-                    status = "CANDIDATE (Contour geometry alone cannot establish isolated copper)"
-                    confirmed_count += 1
+                status = (
+                    "CANDIDATE (Contour geometry measured; copper identity and "
+                    "design-rule deviation require reference verification)"
+                )
+                measured_count += 1
 
                 detection["verification"] = status
                 evidence.append({
@@ -87,11 +84,11 @@ class CopperGeometryAgent(BaseAgent):
                 })
 
         if not filtered:
-            analysis = "No copper geometry defects (Spurs or Spurious Copper) were detected."
+            analysis = "No Spur or Spurious_copper candidates were routed to the copper specialist."
         else:
             analysis = (
-                f"OpenCV contour morphology measured {confirmed_count} of {len(filtered)} copper defects. "
-                f"Active verification identifies residual copper etching artifacts and trace margin protrusions."
+                f"OpenCV contour morphology measured {measured_count} of {len(filtered)} copper candidate(s). "
+                f"Contour measurements alone do not establish spurious copper or a design-rule violation."
             )
 
         return self.build_findings(
