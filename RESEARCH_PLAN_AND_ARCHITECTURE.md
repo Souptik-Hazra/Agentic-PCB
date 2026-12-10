@@ -899,3 +899,16 @@ Before adding semantic PCB-structure extraction or adaptive routing:
 6. Select and validate the next extraction method based on those results.
 
 Do not describe this foundation as a completed RCSIA system. It is the first region-level implementation step toward the proposed method.
+
+
+### 14.2 Specialist integration progress
+
+The specialist workflow now receives the shared CGCV region candidates and RCSIA context records. The base agent normalises known-defect candidates into the existing specialist input schema and provides only matching region contexts to each specialist. The board-level agent can also retain anomaly-only candidates without inventing a known defect class; unclassified candidates are excluded from the class-coloured detector overlay.
+
+The graph passes `region_candidates` and `region_contexts` to all four specialist agents. Existing detector-only calls remain supported for compatibility.
+
+Image-only OpenCV rules that previously used the word "CONFIRMED" have been relabelled as candidate/image-evidence observations where their measurements do not establish a defect or electrical condition. In particular, image geometry alone cannot confirm an electrical short, trace connectivity, or an absent drill aperture without suitable reference evidence.
+
+New integration tests cover specialist selection from CGCV records, matching context selection, and retention of unclassified anomaly candidates. These tests have been added but have not yet been executed in a project runtime.
+
+**Still not implemented:** a trained anomaly detector, semantic trace/pad/hole extraction, calibrated confidence gates, design-reference comparison, validated structural-impact scoring, evidence-based adaptive specialist routing, and end-to-end runtime validation.
