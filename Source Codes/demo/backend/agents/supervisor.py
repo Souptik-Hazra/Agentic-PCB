@@ -150,7 +150,7 @@ class SupervisorAgent:
                 not has_crop and "confirm" in status and "not visually" not in status
             ):
                 errors.append(f"Invalid visual status for {canonical_id} based on crop availability.")
-            reported_ids.add(canonical_id)
+            reported_ids.add(canonical_id.casefold())
 
         for detection_id in sorted(expected_ids - reported_ids):
             detection = detections.get(detection_id.casefold())
