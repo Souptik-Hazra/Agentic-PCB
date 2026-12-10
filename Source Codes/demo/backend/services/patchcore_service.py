@@ -24,12 +24,23 @@ class PatchCoreService:
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         if not self.checkpoint_path.is_file():
             raise FileNotFoundError(f"PatchCore checkpoint not found: {self.checkpoint_path}")
-        checkpoint = torch.load(self.checkpoint_path, map_location=self.device, weights_only=False)
+        checkpoint = torch.load(self.checkpoint_path, map_location="cpu", weights_only=True)
+        required = {"backbone_state_dict", "memory_bank", "threshold", "input_size"}
+        if not isinstance(checkpoint, dict) or not required.issubset(checkpoint):
+            raise ValueError("Invalid PatchCore checkpoint structure.")
+        if int(checkpoint["input_size"]) != self.INPUT_SIZE:
+            raise ValueError("PatchCore checkpoint input size does not match this service.")
+        memory_bank = checkpoint["memory_bank"]
+        if not isinstance(memory_bank, torch.Tensor) or memory_bank.ndim != 2 or memory_bank.shape[0] < 1:
+            raise ValueError("PatchCore checkpoint contains an invalid memory bank.")
+        threshold = float(checkpoint["threshold"])
+        if not np.isfinite(threshold) or threshold <= 0:
+            raise ValueError("PatchCore checkpoint has an invalid anomaly threshold.")
         self.backbone = self._build_backbone(pretrained=False)
         self.backbone.load_state_dict(checkpoint["backbone_state_dict"], strict=True)
         self.backbone.to(self.device).eval()
-        self.memory_bank = checkpoint["memory_bank"].to(self.device)
-        self.threshold = float(checkpoint["threshold"])
+        self.memory_bank = memory_bank.to(self.device)
+        self.threshold = threshold
         self.coreset_size = int(self.memory_bank.shape[0])
 
     @staticmethod
@@ -91,17 +102,29 @@ class PatchCoreService:
         all_features = torch.cat(descriptors, dim=0)
         if all_features.shape[0] < 2:
             raise ValueError("At least two normal patch descriptors are required.")
-        count = min(int(coreset_size), all_features.shape[0])
-        if count < 1:
+        if int(coreset_size) < 1:
             raise ValueError("coreset_size must be positive.")
-        indices = torch.randperm(all_features.shape[0])[:count]
-        memory_bank = all_features[indices].to(device).contiguous()
 
-        # Estimate an initial normal-distance threshold on a bounded sample.
-        # This is not a calibrated defect probability.
-        sample = all_features[::max(1, all_features.shape[0] // 5000)].to(device)
-        nearest = torch.cdist(sample, memory_bank).min(dim=1).values
+        # Hold out normal descriptors for threshold estimation. Using the same
+        # descriptors for the bank and threshold can produce zero distances.
+        permutation = torch.randperm(all_features.shape[0])
+        calibration_count = max(1, int(round(all_features.shape[0] * 0.2)))
+        calibration_count = min(calibration_count, all_features.shape[0] - 1)
+        calibration_features = all_features[permutation[:calibration_count]]
+        bank_features = all_features[permutation[calibration_count:]]
+        count = min(int(coreset_size), bank_features.shape[0])
+        indices = torch.randperm(bank_features.shape[0])[:count]
+        memory_bank = bank_features[indices].to(device).contiguous()
+
+        # Initial normal-only threshold; calibrate on a separate validation set
+        # before using anomaly scores operationally.
+        calibration_sample = calibration_features[
+            ::max(1, calibration_features.shape[0] // 5000)
+        ].to(device)
+        nearest = torch.cdist(calibration_sample, memory_bank).min(dim=1).values
         threshold = float(torch.quantile(nearest, 0.995).item())
+        if not np.isfinite(threshold) or threshold <= 0:
+            raise ValueError("Normal calibration distances are degenerate; collect more diverse normal images.")
         output = Path(output_path)
         output.parent.mkdir(parents=True, exist_ok=True)
         torch.save({
@@ -116,8 +139,9 @@ class PatchCoreService:
                 "coreset_size": count, "initial_threshold": threshold}
 
     def predict(self, image_rgb: np.ndarray):
-        if not isinstance(image_rgb, np.ndarray) or image_rgb.ndim != 3 or image_rgb.shape[2] != 3:
-            raise ValueError("PatchCore expects an RGB image with three channels.")
+        if (not isinstance(image_rgb, np.ndarray) or image_rgb.ndim != 3
+                or image_rgb.shape[2] != 3 or image_rgb.dtype != np.uint8):
+            raise ValueError("PatchCore expects an RGB uint8 image with three channels.")
         original_height, original_width = image_rgb.shape[:2]
         tensor = self._tensor(image_rgb, self.device)
         with torch.inference_mode():
@@ -130,7 +154,7 @@ class PatchCoreService:
                 scores[None, None], size=(original_height, original_width),
                 mode="bilinear", align_corners=False,
             )[0, 0].cpu().numpy()
-        mask = (score_map >= self.threshold).astype(np.uint8)
+        mask = (score_map > self.threshold).astype(np.uint8)
         count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
         candidates = []
         for component in range(1, count):
