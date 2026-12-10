@@ -144,8 +144,16 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
 
         def replay(events):
             for item in events:
-                if isinstance(item, dict) and isinstance(item.get("event"), str):
-                    yield _sse_event(item["event"], item.get("data", {}))
+                if not isinstance(item, dict) or not isinstance(item.get("event"), str):
+                    continue
+                payload = item.get("data", {})
+                if item["event"] == "complete" and isinstance(payload, dict):
+                    payload = dict(payload)
+                    performance_data = dict(payload.get("performance") or {})
+                    performance_data["total_inspection_s"] = time.perf_counter() - started
+                    performance_data["cache_hit"] = True
+                    payload["performance"] = performance_data
+                yield _sse_event(item["event"], payload)
 
         try:
             cached_events = cache.get_json(cache_key)
@@ -155,7 +163,7 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
 
             lock_token = cache.acquire_lock(lock_key)
             if cache.enabled and lock_token is None:
-                cached_events = cache.wait_for_json(cache_key)
+                cached_events = cache.wait_for_json(cache_key, timeout_seconds=60.0)
                 if isinstance(cached_events, list):
                     yield from replay(cached_events)
                     return
