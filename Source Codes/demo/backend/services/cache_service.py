@@ -60,7 +60,7 @@ class CacheService:
                 return None
             try:
                 return json.loads(value)
-            except (json.JSONDecodeError, TypeError):
+            except (json.JSONDecodeError, UnicodeDecodeError, TypeError):
                 self.client.delete(key)
                 return None
         except Exception as error:
@@ -75,7 +75,10 @@ class CacheService:
             encoded = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
         except (TypeError, ValueError, RecursionError):
             return False
-        if len(encoded.encode("utf-8")) > self.max_value_bytes:
+        try:
+            if len(encoded.encode("utf-8")) > self.max_value_bytes:
+                return False
+        except UnicodeError:
             return False
         try:
             return bool(self.client.set(key, encoded, ex=self.ttl_seconds))
