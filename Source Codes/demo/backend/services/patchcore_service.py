@@ -166,7 +166,7 @@ class PatchCoreService:
             "memory_bank_images": len(bank_images),
             "calibration_images": calibration_count,
             "training_mode": "normal_only",
-            "synthetic_images_used": 0,
+            "synthetic_images_used": int((metadata or {}).get("synthetic_training_images", 0)),
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
             "artifact_file": output.name,
         }
