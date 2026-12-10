@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 from dotenv import load_dotenv
@@ -11,6 +12,7 @@ from backend.agents.hole_edge_integrity_agent import HoleEdgeIntegrityAgent
 from backend.agents.board_assessment_agent import BoardAssessmentAgent
 from backend.agents.supervisor import SupervisorAgent
 from backend.services.report_service import ReportService
+from backend.services.patchcore_service import PatchCoreService
 
 from backend.orchestration.graph import build_inspection_graph
 
@@ -30,6 +32,16 @@ class AgentService:
         self.hole_edge_agent = HoleEdgeIntegrityAgent(self.detector)
         self.board_agent = BoardAssessmentAgent(self.detector)
 
+        # Optional normal-only anomaly pathway; never fabricate an untrained model.
+        checkpoint = os.getenv("PCB_ANOMALY_CHECKPOINT")
+        self.anomaly_service = (
+            PatchCoreService(checkpoint)
+            if checkpoint and Path(checkpoint).is_file()
+            else None
+        )
+        if checkpoint and self.anomaly_service is None:
+            print("[anomaly] configured checkpoint does not exist; pathway disabled")
+
         # Report service and pre-render worker for the streaming visualization
         self.report_service = ReportService()
         self.supervisor = SupervisorAgent()
@@ -47,4 +59,5 @@ class AgentService:
             board_agent=self.board_agent,
             report_service=self.report_service,
             supervisor=self.supervisor,
+            anomaly_service=self.anomaly_service,
         )
