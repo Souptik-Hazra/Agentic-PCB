@@ -102,7 +102,8 @@ def test_cache_miss_runs_graph_and_stores_only_completed_stream(monkeypatch):
     assert '"cache_hit": false' in output
     assert service.full_graph.calls == 1
     assert cache.saved[-1]["event"] == "complete"
-    assert cache.released == [(cache.released[0][0], "owner-token")]
+    assert len(cache.released) == 1
+    assert cache.released[0][1] == "owner-token"
 
 
 def test_redis_unavailable_falls_back_to_fresh_inspection(monkeypatch):
@@ -125,3 +126,16 @@ def test_concurrent_request_replays_result_from_active_worker(monkeypatch):
     assert "event: complete" in output
     assert '"cache_hit": true' in output
     assert service.full_graph.calls == 0
+
+
+
+def test_cache_key_changes_with_threshold_and_model_version(monkeypatch):
+    image = np.zeros((4, 4, 3), dtype=np.uint8)
+    monkeypatch.setenv("PCB_MODEL_CACHE_VERSION", "model-a")
+    first = api.inspection_cache_key(image, 0.6)
+    threshold_changed = api.inspection_cache_key(image, 0.7)
+    monkeypatch.setenv("PCB_MODEL_CACHE_VERSION", "model-b")
+    version_changed = api.inspection_cache_key(image, 0.6)
+
+    assert first != threshold_changed
+    assert first != version_changed
