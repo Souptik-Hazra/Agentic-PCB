@@ -191,7 +191,10 @@ class RegionAnalysisService:
 
         line_records = []
         for line in lines if lines is not None else []:
-            lx1, ly1, lx2, ly2 = [int(value) for value in line[0]]
+            coordinates = np.asarray(line).reshape(-1)
+            if coordinates.size != 4:
+                continue
+            lx1, ly1, lx2, ly2 = map(int, coordinates)
             dx, dy = lx2 - lx1, ly2 - ly1
             line_records.append({
                 "start_xy": [lx1 + cx1, ly1 + cy1],
