@@ -133,7 +133,7 @@ class BaseAgent:
             "agent_name": self.AGENT_NAME,
             "assigned_classes": sorted(self.TARGET_CLASSES),
             "filtered_detections": detections,
-            "defect_counts": dict(Counter(d["class_name"] for d in detections)),
+            "defect_counts": dict(Counter(d["class_name"] for d in detections if d.get("class_name"))),
             "annotated_image": annotated_image,
             "opencv_image": opencv_image,
             "opencv_evidence": evidence,
