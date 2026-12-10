@@ -34,13 +34,16 @@ class AgentService:
 
         # Optional normal-only anomaly pathway; never fabricate an untrained model.
         checkpoint = os.getenv("PCB_ANOMALY_CHECKPOINT")
-        self.anomaly_service = (
-            PatchCoreService(checkpoint)
-            if checkpoint and Path(checkpoint).is_file()
-            else None
-        )
-        if checkpoint and self.anomaly_service is None:
-            print("[anomaly] configured checkpoint does not exist; pathway disabled")
+        self.anomaly_service = None
+        if checkpoint:
+            try:
+                if not Path(checkpoint).is_file():
+                    raise FileNotFoundError("configured checkpoint does not exist")
+                self.anomaly_service = PatchCoreService(checkpoint)
+            except Exception as error:
+                # The optional anomaly pathway must never prevent the known
+                # detector and the rest of the application from starting.
+                print(f"[anomaly] pathway disabled ({type(error).__name__})")
 
         # Report service and pre-render worker for the streaming visualization
         self.report_service = ReportService()
