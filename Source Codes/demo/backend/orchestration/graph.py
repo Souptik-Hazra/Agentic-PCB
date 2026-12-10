@@ -29,15 +29,24 @@ def build_inspection_graph(
         anomaly_duration = 0.0
         if anomaly_service is not None:
             anomaly_started = time.perf_counter()
-            anomaly_result = anomaly_service.predict(state["image"])
-            anomaly_candidates = anomaly_result.get("candidates", [])
-            anomaly_metadata = {
-                "status": "available",
-                "model": anomaly_result.get("model"),
-                "threshold": anomaly_result.get("threshold"),
-                "score_semantics": anomaly_result.get("score_semantics"),
-                "candidate_count": len(anomaly_candidates),
-            }
+            try:
+                anomaly_result = anomaly_service.predict(state["image"])
+                anomaly_candidates = anomaly_result.get("candidates", [])
+                anomaly_metadata = {
+                    "status": "available",
+                    "model": anomaly_result.get("model"),
+                    "threshold": anomaly_result.get("threshold"),
+                    "score_semantics": anomaly_result.get("score_semantics"),
+                    "candidate_count": len(anomaly_candidates),
+                }
+            except Exception as error:
+                # Preserve supervised inspection if the optional anomaly model
+                # encounters a corrupt input, device issue or inference failure.
+                anomaly_metadata = {
+                    "status": "inference_failed",
+                    "error_type": type(error).__name__,
+                }
+                print(f"[anomaly] inference skipped ({type(error).__name__})")
             anomaly_duration = time.perf_counter() - anomaly_started
         print(
             f"[performance] detector_inference={duration:.3f}s "
