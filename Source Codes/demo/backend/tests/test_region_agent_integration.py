@@ -1,3 +1,4 @@
+import numpy as np
 from backend.agents.base_agent import BaseAgent
 
 
@@ -73,3 +74,21 @@ def test_board_agent_can_retain_unclassified_anomaly_region():
     assert selected[0]["detection_id"] == "anom_001"
     assert selected[0]["class_name"] is None
     assert selected[0]["anomaly_score"] == 0.93
+
+
+def test_unclassified_anomaly_is_excluded_from_defect_class_counts():
+    agent = TraceAgentFixture()
+    findings = agent.build_findings(
+        np.zeros((32, 32, 3), dtype=np.uint8),
+        [{
+            "detection_id": "anom_001",
+            "class_id": None,
+            "class_name": None,
+            "confidence": None,
+            "bbox": [1, 1, 8, 8],
+        }],
+        {},
+        "Anomaly candidate retained.",
+    )
+
+    assert findings["defect_counts"] == {}
