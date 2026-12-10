@@ -23,10 +23,41 @@ class BaseAgent:
     def __init__(self, detector=None):
         self.detector = detector
 
-    def get_detections(self, image, detections):
+    def get_detections(self, image, detections, region_candidates=None):
+        """Select specialist candidates from the shared CGCV region records.
+
+        Detector-only callers remain supported for backward compatibility.
+        Anomaly-only regions are retained for board-level review, but are not
+        assigned a known-defect specialist without a supported class label.
+        """
+        if region_candidates is not None:
+            selected = []
+            for candidate in region_candidates:
+                class_name = candidate.get("class_name")
+                if class_name not in self.TARGET_CLASSES:
+                    continue
+                selected.append({
+                    "detection_id": candidate.get("region_id"),
+                    "region_id": candidate.get("region_id"),
+                    "class_id": candidate.get("class_id"),
+                    "class_name": class_name,
+                    "confidence": candidate.get("detector_confidence"),
+                    "bbox": candidate.get("bbox_xyxy"),
+                    "source_pathways": candidate.get("source_pathways", []),
+                    "verification_state": candidate.get("verification_state"),
+                    "anomaly_score": candidate.get("anomaly_score"),
+                })
+            return selected
         if detections is None:
-            raise ValueError("Shared detector predictions are required for agent analysis.")
+            raise ValueError("Shared detector predictions or CGCV region candidates are required.")
         return [dict(d) for d in detections if d.get("class_name") in self.TARGET_CLASSES]
+
+    @staticmethod
+    def select_region_contexts(detections, region_contexts=None):
+        contexts = {item.get("region_id"): item for item in (region_contexts or [])}
+        return [contexts[item.get("region_id", item.get("detection_id"))]
+                for item in detections
+                if contexts.get(item.get("region_id", item.get("detection_id"))) is not None]
 
     def extract_crop(self, image, bbox, padding=16):
         """Crop region of interest from the image with padding."""
@@ -90,7 +121,7 @@ class BaseAgent:
             "line_count": 0 if lines is None else len(lines),
         }
 
-    def build_findings(self, image, detections, evidence, analysis, crops=None, opencv_image=None):
+    def build_findings(self, image, detections, evidence, analysis, crops=None, opencv_image=None, region_contexts=None):
         """Return findings including annotated image and cropped defect patches."""
         visualization_started = time.perf_counter()
         annotated_image = draw_predictions(image, detections)
@@ -102,6 +133,7 @@ class BaseAgent:
             "annotated_image": annotated_image,
             "opencv_image": opencv_image,
             "opencv_evidence": evidence,
+            "region_contexts": region_contexts or [],
             "analysis": analysis,
             "crops": crops or [],
             "visualization_duration_s": time.perf_counter() - visualization_started,
