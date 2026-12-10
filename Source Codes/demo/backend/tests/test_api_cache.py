@@ -139,3 +139,21 @@ def test_cache_key_changes_with_threshold_and_model_version(monkeypatch):
 
     assert first != threshold_changed
     assert first != version_changed
+
+
+class FailingGraph:
+    def stream(self, _state, stream_mode="updates"):
+        raise RuntimeError("inspection failed")
+        yield {}
+
+
+def test_failed_inspection_stream_is_not_cached(monkeypatch):
+    cache = FakeCache()
+    service = FakeService()
+    service.full_graph = FailingGraph()
+
+    output = run_stream(monkeypatch, cache, service)
+
+    assert "event: error" in output
+    assert cache.saved is None
+    assert len(cache.released) == 1
