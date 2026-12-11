@@ -56,7 +56,8 @@ class TraceIntegrityAgent(BaseAgent):
         filtered = self.get_detections(image, detections, region_candidates)
         evidence, crops, measured = self.analyse_candidates(
             image, filtered, self._measure_trace, self.VERIFICATION, crop_padding=40
-        )
+\1region_contexts=region_contexts,
+\1)
         preview = self._build_trace_preview(image, filtered) if filtered else None
         analysis = (
             "No Open_circuit or Short candidates were routed to this specialist."
