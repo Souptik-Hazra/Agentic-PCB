@@ -196,7 +196,14 @@ def test_local_fallback_is_reported_separately_from_cgcv_state():
     assert evidence[0]["cgcv_verification_state"] == "detector_only_candidate"
     assert evidence[0]["specialist_analysis_status"] == "SPECIALIST_REVIEW"
     assert "verification" not in detection
-    assert agent._last_context_usage == {
+    findings = agent.build_findings(
+        np.zeros((40, 40, 3), dtype=np.uint8),
+        [detection],
+        evidence,
+        "Fallback reviewed.",
+        region_contexts=[],
+    )
+    assert findings["region_context_usage"] == {
         "shared_rcsia_context": 0,
         "local_fallback": 1,
     }
