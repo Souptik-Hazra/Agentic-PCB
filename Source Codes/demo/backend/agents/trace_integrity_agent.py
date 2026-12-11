@@ -55,10 +55,8 @@ class TraceIntegrityAgent(BaseAgent):
     def inspect(self, image, detections=None, region_candidates=None, region_contexts=None):
         filtered = self.get_detections(image, detections, region_candidates)
         evidence, crops, measured = self.analyse_candidates(
-            image, filtered, self._measure_trace, self.VERIFICATION, crop_padding=40
-
+            image, filtered, self._measure_trace, self.VERIFICATION, crop_padding=40,
             region_contexts=region_contexts,
-
         )
         preview = self._build_trace_preview(image, filtered) if filtered else None
         analysis = (
