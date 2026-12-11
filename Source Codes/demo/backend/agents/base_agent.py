@@ -173,12 +173,23 @@ class BaseAgent:
                     "base64": self.crop_to_base64(crop),
                 })
 
-        self._last_context_usage = context_usage
         return evidence, crops, measured_count
 
     def build_findings(self, image, detections, evidence, analysis, crops=None, opencv_image=None, region_contexts=None):
         """Return findings including annotated image and cropped defect patches."""
         visualization_started = time.perf_counter()
+        context_ids = {
+            item.get("region_id") for item in (region_contexts or [])
+            if item.get("region_id") is not None
+        }
+        shared_count = sum(
+            (item.get("region_id") or item.get("detection_id")) in context_ids
+            for item in detections
+        )
+        context_usage = {
+            "shared_rcsia_context": shared_count,
+            "local_fallback": len(detections) - shared_count,
+        }
         annotated_image = draw_predictions(
             image,
             [d for d in detections if d.get("class_id") is not None
@@ -192,10 +203,7 @@ class BaseAgent:
             "annotated_image": annotated_image,
             "opencv_image": opencv_image,
             "opencv_evidence": evidence,
-            "region_context_usage": getattr(
-                self, "_last_context_usage",
-                {"shared_rcsia_context": 0, "local_fallback": 0},
-            ),
+            "region_context_usage": context_usage,
             "region_contexts": region_contexts or [],
             "analysis": analysis,
             "crops": crops or [],
