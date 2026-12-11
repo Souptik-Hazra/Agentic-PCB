@@ -124,3 +124,79 @@ def test_specialist_uses_shared_rcsia_context_without_repeating_roi_analysis():
     assert measured == 1
     assert evidence[0]["evidence"]["source"] == "shared_rcsia_context"
     assert evidence[0]["evidence"]["measurements"]["edge_density"] == 0.25
+
+
+def test_actual_specialists_consume_shared_rcsia_context(monkeypatch):
+    from backend.agents.trace_integrity_agent import TraceIntegrityAgent
+    from backend.agents.copper_geometry_agent import CopperGeometryAgent
+    from backend.agents.hole_edge_integrity_agent import HoleEdgeIntegrityAgent
+
+    cases = [
+        (TraceIntegrityAgent, "Open_circuit", "_measure_trace"),
+        (CopperGeometryAgent, "Spur", "_analyse_copper"),
+        (HoleEdgeIntegrityAgent, "Missing_hole", "_analyse_region"),
+    ]
+    image = np.zeros((64, 64, 3), dtype=np.uint8)
+    context = {
+        "region_id": "det_001",
+        "measurements": {"edge_density": 0.25},
+        "image_primitives": {"line_segments": [{"length_px": 18.0}]},
+        "spatial_relationships": [{"primitive_type": "line_segment"}],
+        "uncertainty": ["Electrical connectivity is not verified."],
+    }
+
+    def unexpected_local_analysis(*args, **kwargs):
+        raise AssertionError("Local analysis ran despite shared RCSIA context")
+
+    for agent_class, class_name, analyser_name in cases:
+        agent = agent_class()
+        monkeypatch.setattr(agent, analyser_name, unexpected_local_analysis)
+        findings = agent.inspect(
+            image,
+            region_candidates=[{
+                "region_id": "det_001",
+                "class_id": 1,
+                "class_name": class_name,
+                "detector_confidence": 0.9,
+                "bbox_xyxy": [12, 12, 32, 32],
+                "source_pathways": ["known_detector", "anomaly_detector"],
+                "verification_state": "corroborated_candidate",
+                "anomaly_score": 0.8,
+            }],
+            region_contexts=[context],
+        )
+
+        assert findings["region_context_usage"] == {
+            "shared_rcsia_context": 1,
+            "local_fallback": 0,
+        }
+        assert findings["opencv_evidence"][0]["evidence"]["source"] == "shared_rcsia_context"
+        assert findings["opencv_evidence"][0]["cgcv_verification_state"] == "corroborated_candidate"
+        assert findings["opencv_evidence"][0]["specialist_analysis_status"] == agent.VERIFICATION
+        assert "verification" not in findings["filtered_detections"][0]
+
+
+def test_local_fallback_is_reported_separately_from_cgcv_state():
+    agent = TraceAgentFixture()
+    detection = {
+        "detection_id": "det_001",
+        "region_id": "det_001",
+        "class_name": "Open_circuit",
+        "verification_state": "detector_only_candidate",
+        "bbox": [10, 10, 30, 30],
+    }
+    evidence, _, measured = agent.analyse_candidates(
+        np.zeros((40, 40, 3), dtype=np.uint8),
+        [detection],
+        lambda *args, **kwargs: {"edge_density": 0.2},
+        "SPECIALIST_REVIEW",
+    )
+
+    assert measured == 1
+    assert evidence[0]["cgcv_verification_state"] == "detector_only_candidate"
+    assert evidence[0]["specialist_analysis_status"] == "SPECIALIST_REVIEW"
+    assert "verification" not in detection
+    assert agent._last_context_usage == {
+        "shared_rcsia_context": 0,
+        "local_fallback": 1,
+    }
