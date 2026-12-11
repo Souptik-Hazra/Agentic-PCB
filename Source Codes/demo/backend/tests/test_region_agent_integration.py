@@ -92,3 +92,35 @@ def test_unclassified_anomaly_is_excluded_from_defect_class_counts():
     )
 
     assert findings["defect_counts"] == {}
+
+
+def test_specialist_uses_shared_rcsia_context_without_repeating_roi_analysis():
+    agent = TraceAgentFixture()
+    detection = {
+        "detection_id": "det_001",
+        "region_id": "det_001",
+        "class_name": "Open_circuit",
+        "bbox": [10, 10, 30, 30],
+    }
+    contexts = [{
+        "region_id": "det_001",
+        "measurements": {"edge_density": 0.25},
+        "image_primitives": {"line_segments": [{"length_px": 18.0}]},
+        "spatial_relationships": [{"primitive_type": "line_segment"}],
+        "uncertainty": ["Electrical connectivity is not verified."],
+    }]
+
+    def unexpected_local_analysis(*args, **kwargs):
+        raise AssertionError("Local ROI analysis should not run when RCSIA context exists")
+
+    evidence, _, measured = agent.analyse_candidates(
+        np.zeros((40, 40, 3), dtype=np.uint8),
+        [detection],
+        unexpected_local_analysis,
+        "CANDIDATE",
+        region_contexts=contexts,
+    )
+
+    assert measured == 1
+    assert evidence[0]["evidence"]["source"] == "shared_rcsia_context"
+    assert evidence[0]["evidence"]["measurements"]["edge_density"] == 0.25
