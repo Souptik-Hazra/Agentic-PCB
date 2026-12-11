@@ -123,33 +123,49 @@ class BaseAgent:
 
 
     def analyse_candidates(
-        self, image, detections, analyser, status, crop_padding=16, opencv_image=None
+        self, image, detections, analyser, status, crop_padding=16,
+        opencv_image=None, region_contexts=None
     ):
-        """Run a specialist's ROI measurement consistently and collect its evidence."""
+        """Use shared RCSIA evidence; retain local analysis only as a fallback."""
         evidence, crops = [], []
         measured_count = 0
+        contexts = {
+            item.get("region_id"): item
+            for item in (region_contexts or [])
+            if item.get("region_id")
+        }
 
         for detection in detections:
-            roi_evidence = analyser(
-                image, detection["bbox"], visualization_canvas=opencv_image
-            )
-            crop = self.extract_crop(image, detection["bbox"], padding=crop_padding)
+            region_id = detection.get("region_id") or detection.get("detection_id")
+            context = contexts.get(region_id)
+            if context is not None:
+                roi_evidence = {
+                    "source": "shared_rcsia_context",
+                    "measurements": context.get("measurements", {}),
+                    "image_primitives": context.get("image_primitives", {}),
+                    "spatial_relationships": context.get("spatial_relationships", []),
+                    "uncertainty": context.get("uncertainty", []),
+                }
+            else:
+                roi_evidence = analyser(
+                    image, detection["bbox"], visualization_canvas=opencv_image
+                )
 
+            crop = self.extract_crop(image, detection["bbox"], padding=crop_padding)
             if roi_evidence is not None:
-                verification = status
-                detection["verification"] = verification
+                detection["verification"] = status
                 evidence.append({
                     "detection_id": detection["detection_id"],
-                    "class_name": detection["class_name"],
+                    "class_name": detection.get("class_name"),
                     "evidence": roi_evidence,
-                    "verification": verification,
+                    "verification": status,
                 })
                 measured_count += 1
 
             if crop is not None:
                 crops.append({
                     "detection_id": detection["detection_id"],
-                    "class_name": detection["class_name"],
+                    "class_name": detection.get("class_name"),
                     "base64": self.crop_to_base64(crop),
                 })
 
