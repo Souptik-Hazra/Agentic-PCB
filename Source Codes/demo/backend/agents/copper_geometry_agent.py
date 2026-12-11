@@ -62,9 +62,7 @@ class CopperGeometryAgent(BaseAgent):
         evidence, crops, measured = self.analyse_candidates(
             image, filtered, self._analyse_copper, self.VERIFICATION,
             opencv_image=preview,
-
             region_contexts=region_contexts,
-
         )
         analysis = (
             "No Spur or Spurious_copper candidates were routed to this specialist."
