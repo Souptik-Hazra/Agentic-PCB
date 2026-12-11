@@ -62,7 +62,8 @@ class HoleEdgeIntegrityAgent(BaseAgent):
         evidence, crops, measured = self.analyse_candidates(
             image, filtered, self._analyse_region, self.VERIFICATION,
             opencv_image=preview,
-        )
+\1region_contexts=region_contexts,
+\1)
         analysis = (
             "No Missing_hole or Mouse_bite candidates were routed to this specialist."
             if not filtered else
