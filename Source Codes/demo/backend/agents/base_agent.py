@@ -129,6 +129,7 @@ class BaseAgent:
         """Use shared RCSIA evidence; retain local analysis only as a fallback."""
         evidence, crops = [], []
         measured_count = 0
+        context_usage = {"shared_rcsia_context": 0, "local_fallback": 0}
         contexts = {
             item.get("region_id"): item
             for item in (region_contexts or [])
@@ -139,6 +140,7 @@ class BaseAgent:
             region_id = detection.get("region_id") or detection.get("detection_id")
             context = contexts.get(region_id)
             if context is not None:
+                context_usage["shared_rcsia_context"] += 1
                 roi_evidence = {
                     "source": "shared_rcsia_context",
                     "measurements": context.get("measurements", {}),
@@ -147,18 +149,20 @@ class BaseAgent:
                     "uncertainty": context.get("uncertainty", []),
                 }
             else:
+                context_usage["local_fallback"] += 1
                 roi_evidence = analyser(
                     image, detection["bbox"], visualization_canvas=opencv_image
                 )
 
             crop = self.extract_crop(image, detection["bbox"], padding=crop_padding)
             if roi_evidence is not None:
-                detection["verification"] = status
                 evidence.append({
                     "detection_id": detection["detection_id"],
+                    "region_id": region_id,
                     "class_name": detection.get("class_name"),
                     "evidence": roi_evidence,
-                    "verification": status,
+                    "cgcv_verification_state": detection.get("verification_state"),
+                    "specialist_analysis_status": status,
                 })
                 measured_count += 1
 
@@ -169,6 +173,7 @@ class BaseAgent:
                     "base64": self.crop_to_base64(crop),
                 })
 
+        self._last_context_usage = context_usage
         return evidence, crops, measured_count
 
     def build_findings(self, image, detections, evidence, analysis, crops=None, opencv_image=None, region_contexts=None):
@@ -187,6 +192,10 @@ class BaseAgent:
             "annotated_image": annotated_image,
             "opencv_image": opencv_image,
             "opencv_evidence": evidence,
+            "region_context_usage": getattr(
+                self, "_last_context_usage",
+                {"shared_rcsia_context": 0, "local_fallback": 0},
+            ),
             "region_contexts": region_contexts or [],
             "analysis": analysis,
             "crops": crops or [],
