@@ -183,9 +183,16 @@ class RegionAnalysisService:
                  round(moments["m01"] / moments["m00"] + cy1, 2)]
                 if moments["m00"] else None
             )
+            perimeter = float(cv2.arcLength(contour, True))
             contour_records.append({
                 "bbox_xyxy": [bx + cx1, by + cy1, bx + bw + cx1, by + bh + cy1],
                 "area_px2": round(area, 2),
+                "perimeter_px": round(perimeter, 2),
+                "width_px": int(bw),
+                "height_px": int(bh),
+                "aspect_ratio": round(float(bw / bh), 4) if bh else None,
+                "circularity": round(float(4 * np.pi * area / (perimeter ** 2)), 4)
+                if perimeter > 0 else None,
                 "centroid_xy": centroid,
             })
 
