@@ -23,7 +23,7 @@ class BaseAgent:
     def __init__(self, detector=None):
         self.detector = detector
 
-    def get_detections(self, image, detections, region_candidates=None, include_unclassified=False):
+    def get_detections(self, image, detections, region_candidates=None, include_unclassified=False, include_classes=None):
         """Select specialist candidates from the shared CGCV region records.
 
         Detector-only callers remain supported for backward compatibility.
@@ -34,7 +34,7 @@ class BaseAgent:
             selected = []
             for candidate in region_candidates:
                 class_name = candidate.get("class_name")
-                if class_name not in self.TARGET_CLASSES and not (include_unclassified and class_name is None):
+                if class_name not in self.TARGET_CLASSES and class_name not in (include_classes or set()) and not (include_unclassified and class_name is None):
                     continue
                 selected.append({
                     "detection_id": candidate.get("region_id"),
