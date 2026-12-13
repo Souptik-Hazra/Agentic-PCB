@@ -75,10 +75,11 @@ class DetectionService:
         with config_path.open(encoding="utf-8") as file:
             swin_config = Swinv2Config.from_dict(json.load(file))
 
-        swin = Swinv2Backbone(
-            swin_config,
-            out_features=["stage1", "stage2", "stage3", "stage4"],
-        )
+        # Swinv2Backbone accepts the config only; feature selection belongs
+        # on the config object (the from_pretrained API accepts it as a kwarg).
+        swin_config.out_features = ["stage1", "stage2", "stage3", "stage4"]
+        swin_config.out_indices = [1, 2, 3, 4]
+        swin = Swinv2Backbone(swin_config)
         backbone = SwinV2FPNBackbone(swin)
 
         anchor_generator = AnchorGenerator(
