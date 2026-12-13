@@ -16,7 +16,7 @@ def test_specialist_selects_known_class_from_cgcv_regions():
             "detector_confidence": 0.91,
             "bbox_xyxy": [10, 20, 30, 40],
             "source_pathways": ["known_detector", "anomaly_detector"],
-            "verification_state": "corroborated_candidate",
+            "verification_state": "spatially_associated_candidate",
             "anomaly_score": 0.87,
         },
         {
@@ -33,7 +33,7 @@ def test_specialist_selects_known_class_from_cgcv_regions():
     assert len(selected) == 1
     assert selected[0]["detection_id"] == "det_001"
     assert selected[0]["bbox"] == [10, 20, 30, 40]
-    assert selected[0]["verification_state"] == "corroborated_candidate"
+    assert selected[0]["verification_state"] == "spatially_associated_candidate"
     assert selected[0]["anomaly_score"] == 0.87
 
 
@@ -160,7 +160,7 @@ def test_actual_specialists_consume_shared_rcsia_context(monkeypatch):
                 "detector_confidence": 0.9,
                 "bbox_xyxy": [12, 12, 32, 32],
                 "source_pathways": ["known_detector", "anomaly_detector"],
-                "verification_state": "corroborated_candidate",
+                "verification_state": "spatially_associated_candidate",
                 "anomaly_score": 0.8,
             }],
             region_contexts=[context],
@@ -171,7 +171,7 @@ def test_actual_specialists_consume_shared_rcsia_context(monkeypatch):
             "local_fallback": 0,
         }
         assert findings["opencv_evidence"][0]["evidence"]["source"] == "shared_rcsia_context"
-        assert findings["opencv_evidence"][0]["cgcv_verification_state"] == "corroborated_candidate"
+        assert findings["opencv_evidence"][0]["cgcv_verification_state"] == "spatially_associated_candidate"
         assert findings["opencv_evidence"][0]["specialist_analysis_status"] == agent.VERIFICATION
         assert "verification" not in findings["filtered_detections"][0]
 
