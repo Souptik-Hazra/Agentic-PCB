@@ -181,12 +181,36 @@ class SupervisorAgent:
                 errors.append(f"Class mismatch for {canonical_id}.")
             else:
                 item["class"] = expected_class
-            status = item["status"].casefold()
+            status = item["status"].strip().casefold()
             has_crop = canonical_id.casefold() in attached_ids
-            if (has_crop and ("not visually inspected" in status or "no crop attached" in status)) or (
-                not has_crop and "confirm" in status and "not visually" not in status
-            ):
-                errors.append(f"Invalid visual status for {canonical_id} based on crop availability.")
+            if "not visually inspected" in status or "no crop attached" in status:
+                normalized_status = "NOT_VISUALLY_INSPECTED"
+            elif "inconclusive" in status or "ambiguous" in status or "possible false positive" in status:
+                normalized_status = "INCONCLUSIVE"
+            elif "contradict" in status or "not supported" in status or "inconsistent" in status:
+                normalized_status = "VISUAL_CONTRADICTS_PREDICTION"
+            elif "support" in status or "consistent" in status:
+                normalized_status = "VISUAL_SUPPORTS_PREDICTION"
+            elif status in {
+                "visual_supports_prediction", "visual_contradicts_prediction",
+                "inconclusive", "not_visually_inspected",
+            }:
+                normalized_status = status.upper()
+            else:
+                normalized_status = None
+
+            if normalized_status is None:
+                errors.append(f"Unsupported visual status for {canonical_id}.")
+            elif has_crop and normalized_status == "NOT_VISUALLY_INSPECTED":
+                errors.append(f"Crop exists but {canonical_id} was marked not visually inspected.")
+            elif not has_crop and normalized_status != "NOT_VISUALLY_INSPECTED":
+                errors.append(f"{canonical_id} cannot receive a visual assessment without a crop.")
+            else:
+                item["status"] = normalized_status
+
+            observation = item["observation"].casefold()
+            if any(term in observation for term in ("false positive", "confirmed defect", "defect is absent")):
+                errors.append(f"Unsupported final conclusion in visual observation for {canonical_id}.")
             reported_ids.add(canonical_id.casefold())
 
         for detection_id in sorted(expected_ids - reported_ids):
