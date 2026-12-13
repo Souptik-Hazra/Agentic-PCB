@@ -43,7 +43,7 @@ def test_overlapping_pathway_candidates_are_associated_not_score_fused():
     result = service.apply_cgcv(candidates)
 
     assert len(result) == 1
-    assert result[0]["verification_state"] == "corroborated_candidate"
+    assert result[0]["verification_state"] == "spatially_associated_candidate"
     assert result[0]["source_pathways"] == ["known_detector", "anomaly_detector"]
     assert result[0]["detector_confidence"] == 0.88
     assert result[0]["anomaly_score"] == 0.97
