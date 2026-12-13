@@ -234,6 +234,8 @@ async def detect_pcb_stream(file: UploadFile = File(...), threshold: float = 0.6
                 cache.set_json(cache_key, cache_events)
 
         except Exception as exc:
+            import logging
+            logging.exception("PCB inspection pipeline failed")
             yield _sse_event("error", {"detail": str(exc)})
         finally:
             cache.release_lock(lock_key, lock_token)
