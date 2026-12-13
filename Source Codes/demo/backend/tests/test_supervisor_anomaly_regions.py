@@ -144,3 +144,60 @@ def test_aggregate_accepts_board_summary_dictionary_as_non_region_evidence():
     assert result["detections"][0]["detection_id"] == "det_001"
     assert result["agent_findings"]["board_assessment"]["opencv_evidence"]["board_dimensions"] == "100x80 px"
     assert "specialist_analysis_statuses" not in result["detections"][0]
+
+
+def test_visual_validation_downgrades_possible_false_positive_to_inconclusive():
+    supervisor = SupervisorAgent()
+    state = {
+        "final_report": {
+            "report_source": "gemini",
+            "report": {
+                "executive_summary": "Candidate review",
+                "visual_validation": [{
+                    "id": "det_001",
+                    "class": "Missing_hole",
+                    "status": "Possible false positive",
+                    "observation": "The expected location is unclear in this crop.",
+                }],
+                "root_causes": [],
+                "actionable_recommendations": [],
+            },
+        },
+        "detections": [{"detection_id": "det_001", "class_name": "Missing_hole"}],
+        "report_attached_crop_ids": ["det_001"],
+        "retry_count": 0,
+    }
+
+    result = supervisor.validate_report(state)
+
+    assert result["validation_feedback"] is None
+    assert state["final_report"]["report"]["visual_validation"][0]["status"] == "INCONCLUSIVE"
+
+
+def test_visual_validation_rejects_final_false_positive_claims():
+    supervisor = SupervisorAgent()
+    state = {
+        "final_report": {
+            "report_source": "gemini",
+            "report": {
+                "executive_summary": "Candidate review",
+                "visual_validation": [{
+                    "id": "det_001",
+                    "class": "Missing_hole",
+                    "status": "INCONCLUSIVE",
+                    "observation": "This is a false positive; the hole is present.",
+                }],
+                "root_causes": [],
+                "actionable_recommendations": [],
+            },
+        },
+        "detections": [{"detection_id": "det_001", "class_name": "Missing_hole"}],
+        "report_attached_crop_ids": ["det_001"],
+        "retry_count": 1,
+        "agent_findings": {},
+    }
+
+    result = supervisor.validate_report(state)
+
+    assert result["final_report"]["report_source"] == "fallback"
+    assert result["validation_feedback"] is None
