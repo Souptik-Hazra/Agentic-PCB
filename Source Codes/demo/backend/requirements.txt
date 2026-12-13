@@ -1,0 +1,33 @@
+# PCB Inspection Backend
+# Recommended Python: 3.11.x
+#
+# Install PyTorch and torchvision as a compatible pair for your platform.
+# For CPU-only setup, use the PyTorch CPU wheel index (see setup instructions).
+
+# API
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.27,<1.0
+python-multipart>=0.0.9,<1.0
+python-dotenv>=1.0,<2.0
+pillow>=10.0,<13.0
+
+# Computer vision and deep learning
+numpy>=1.26,<3.0
+opencv-python-headless>=4.9,<5.0
+torch>=2.2,<3.0
+torchvision>=0.17,<1.0
+transformers>=4.40,<5.0
+safetensors>=0.4,<1.0
+
+# Agent orchestration and LLM reporting
+langgraph>=0.2,<2.0
+langchain-core>=0.3,<2.0
+langchain-google-genai>=2.0,<5.0
+langchain-groq>=0.2,<2.0
+
+# Optional Redis cache (backend still runs without a Redis server)
+redis>=5.0,<7.0
+
+# Tests
+pytest>=8.0,<10.0
+httpx>=0.27,<1.0
