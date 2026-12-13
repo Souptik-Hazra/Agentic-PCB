@@ -92,6 +92,33 @@ class PatchCoreService:
         feature_map = cls._descriptors(backbone, cls._tensor(image, device))
         return feature_map.permute(0, 2, 3, 1).reshape(-1, feature_map.shape[1])
 
+    @staticmethod
+    def _greedy_coreset(features: torch.Tensor, size: int, seed: int = 42,
+                        candidate_multiplier: int = 10) -> torch.Tensor:
+        """Approximate farthest-first selection over a bounded candidate pool."""
+        if features.ndim != 2 or features.shape[0] == 0:
+            raise ValueError("Coreset input must be a non-empty 2D tensor.")
+        if size < 1:
+            raise ValueError("coreset_size must be positive.")
+        if features.shape[0] <= size:
+            return features
+        pool_size = min(features.shape[0], max(size, size * max(1, candidate_multiplier)))
+        generator = torch.Generator(device=features.device).manual_seed(seed)
+        pool = features[torch.randperm(
+            features.shape[0], generator=generator, device=features.device
+        )[:pool_size]].contiguous()
+        centre = pool.mean(dim=0, keepdim=True)
+        first = torch.sum((pool - centre) ** 2, dim=1).argmax()
+        selected = torch.empty(size, dtype=torch.long, device=features.device)
+        selected[0] = first
+        min_distances = torch.sum((pool - pool[first]) ** 2, dim=1)
+        for index in range(1, size):
+            next_index = min_distances.argmax()
+            selected[index] = next_index
+            distances = torch.sum((pool - pool[next_index]) ** 2, dim=1)
+            min_distances = torch.minimum(min_distances, distances)
+        return pool[selected].contiguous()
+
     @classmethod
     def fit(cls, normal_images: Iterable[np.ndarray], output_path: str | Path,
             coreset_size: int = 4096, seed: int = 42,
@@ -133,8 +160,8 @@ class PatchCoreService:
             calibration = torch.cat(calibration_features)
             calibration_count = len(calibration_features)
 
-        bank = torch.cat(bank_images)
-        bank = bank[torch.randperm(len(bank))[:coreset_size]].to(device).contiguous()
+        bank = torch.cat(bank_images).to(device)
+        bank = cls._greedy_coreset(bank, coreset_size, seed=seed)
         calibration = calibration[::max(1, len(calibration) // 5000)].to(device)
         distances = torch.cdist(calibration, bank).min(dim=1).values
         threshold = float(torch.quantile(distances, .995).item())
@@ -166,6 +193,8 @@ class PatchCoreService:
             "memory_bank_images": len(bank_images),
             "calibration_images": calibration_count,
             "training_mode": "normal_only",
+            "memory_bank_selection": "approximate_greedy_farthest_first",
+            "coreset_candidate_multiplier": 10,
             "synthetic_images_used": int((metadata or {}).get("synthetic_training_images", 0)),
             "created_at_utc": datetime.now(timezone.utc).isoformat(),
             "artifact_file": output.name,
