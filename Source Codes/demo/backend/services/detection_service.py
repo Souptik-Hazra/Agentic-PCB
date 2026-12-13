@@ -64,21 +64,30 @@ class DetectionService:
     def _build_model(self):
         from transformers import Swinv2Config
 
-        config_path = self.model_dir / "swin_config.json"
-        if not config_path.is_file():
-            raise FileNotFoundError(
-                f"Missing {config_path}. Export swin_config.json from the trained "
-                "model using the updated training notebook export cell. "
-                "No model retraining is required."
-            )
-
-        with config_path.open(encoding="utf-8") as file:
-            swin_config = Swinv2Config.from_dict(json.load(file))
-
-        # Swinv2Backbone accepts the config only; feature selection belongs
-        # on the config object (the from_pretrained API accepts it as a kwarg).
-        swin_config.out_features = ["stage1", "stage2", "stage3", "stage4"]
-        swin_config.out_indices = [1, 2, 3, 4]
+        # Recreate the exact SwinV2-Tiny architecture used during training.
+        # The trained parameters are loaded from model.safetensors below.
+        swin_config = Swinv2Config(
+            image_size=256,
+            patch_size=4,
+            num_channels=3,
+            embed_dim=96,
+            depths=[2, 2, 6, 2],
+            num_heads=[3, 6, 12, 24],
+            window_size=8,
+            pretrained_window_sizes=[0, 0, 0, 0],
+            mlp_ratio=4.0,
+            qkv_bias=True,
+            hidden_dropout_prob=0.0,
+            attention_probs_dropout_prob=0.0,
+            drop_path_rate=0.1,
+            hidden_act="gelu",
+            use_absolute_embeddings=False,
+            initializer_range=0.02,
+            layer_norm_eps=1e-5,
+            encoder_stride=32,
+            out_features=["stage1", "stage2", "stage3", "stage4"],
+            out_indices=[1, 2, 3, 4],
+        )
         swin = Swinv2Backbone(swin_config)
         backbone = SwinV2FPNBackbone(swin)
 
