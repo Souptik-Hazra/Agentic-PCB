@@ -221,29 +221,70 @@ class RegionAnalysisService:
                 "orientation_degrees": round(float(np.degrees(np.arctan2(dy, dx))), 2),
             })
 
-        # Associate image primitives with the candidate bounding box. These
-        # are geometric proximity relationships, not semantic PCB structure IDs.
+        # Measure relationships against actual contour/segment geometry.
+        # Primitives remain generic image features, not semantic PCB structures.
+        candidate_rect = np.array([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=np.float32)
+
+        def point_segment_distance(point, start, end):
+            point = np.asarray(point, dtype=np.float64)
+            start = np.asarray(start, dtype=np.float64)
+            end = np.asarray(end, dtype=np.float64)
+            vector = end - start
+            length_sq = float(np.dot(vector, vector))
+            if length_sq == 0:
+                return float(np.linalg.norm(point - start))
+            fraction = np.clip(np.dot(point - start, vector) / length_sq, 0.0, 1.0)
+            return float(np.linalg.norm(point - (start + fraction * vector)))
+
+        def point_to_polyline_distance(point, points, closed=False):
+            pairs = list(zip(points[:-1], points[1:]))
+            if closed:
+                pairs.append((points[-1], points[0]))
+            return min(point_segment_distance(point, start, end) for start, end in pairs)
+
         relationships = []
-        for index, contour in enumerate(contour_records):
-            bx1, by1, bx2, by2 = contour["bbox_xyxy"]
-            gap_x = max(0.0, x1 - bx2, bx1 - x2)
-            gap_y = max(0.0, y1 - by2, by1 - y2)
+        for index, contour in enumerate(contours):
+            points = contour.reshape(-1, 2).astype(np.float32)
+            if len(points) < 2:
+                continue
+            points += np.array([cx1, cy1], dtype=np.float32)
+            inside = any(x1 <= px <= x2 and y1 <= py <= y2 for px, py in points)
+            corner_inside = any(
+                cv2.pointPolygonTest(points.reshape(-1, 1, 2), tuple(map(float, corner)), False) >= 0
+                for corner in candidate_rect
+            )
+            boundary_distance = min(
+                [point_to_polyline_distance(corner, points, closed=True) for corner in candidate_rect]
+                + [point_to_polyline_distance(point, candidate_rect, closed=True) for point in points]
+            )
+            intersects = inside or corner_inside or boundary_distance <= 1e-6
             relationships.append({
                 "primitive_id": f"contour_{index + 1:03d}",
                 "primitive_type": "contour",
-                "intersects_candidate_bbox": gap_x == 0.0 and gap_y == 0.0,
-                "minimum_bbox_distance_px": round(float(np.hypot(gap_x, gap_y)), 2),
-                "area_px2": contour["area_px2"],
+                "intersects_candidate_bbox": bool(intersects),
+                "minimum_geometry_distance_px": round(0.0 if intersects else float(boundary_distance), 2),
+                "area_px2": round(float(cv2.contourArea(contour)), 2),
             })
+
         for index, line in enumerate(line_records):
-            lx1, ly1, lx2, ly2 = line["bbox_xyxy"]
-            gap_x = max(0.0, x1 - lx2, lx1 - x2)
-            gap_y = max(0.0, y1 - ly2, ly1 - y2)
+            start = np.asarray(line["start_xy"], dtype=np.float64)
+            end = np.asarray(line["end_xy"], dtype=np.float64)
+            clipped, _, _ = cv2.clipLine(
+                (int(np.floor(x1)), int(np.floor(y1)),
+                 max(1, int(np.ceil(x2 - x1))), max(1, int(np.ceil(y2 - y1)))),
+                tuple(np.rint(start).astype(int)), tuple(np.rint(end).astype(int)),
+            )
+            distance = min(
+                [point_segment_distance(corner, start, end) for corner in candidate_rect]
+                + [point_segment_distance(point, edge_start, edge_end)
+                   for point in (start, end)
+                   for edge_start, edge_end in zip(candidate_rect, np.roll(candidate_rect, -1, axis=0))]
+            )
             relationships.append({
                 "primitive_id": f"line_{index + 1:03d}",
                 "primitive_type": "line_segment",
-                "intersects_candidate_bbox": gap_x == 0.0 and gap_y == 0.0,
-                "minimum_bbox_separation_px": round(float(np.hypot(gap_x, gap_y)), 2),
+                "intersects_candidate_bbox": bool(clipped),
+                "minimum_geometry_distance_px": round(0.0 if clipped else float(distance), 2),
                 "length_px": line["length_px"],
                 "orientation_degrees": line["orientation_degrees"],
             })
