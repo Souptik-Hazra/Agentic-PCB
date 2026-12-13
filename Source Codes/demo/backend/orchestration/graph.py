@@ -87,12 +87,10 @@ def build_inspection_graph(
         routes = ["board_analysis"]
         if classes.intersection({"Open_circuit", "Short"}):
             routes.append("trace_analysis")
-        if classes.intersection({"Spur", "Spurious_copper"}):
+        if classes.intersection({"Spur", "Spurious_copper", "Open_circuit", "Short"}):
+            # Trace candidates also receive contextual copper geometry review.
+            # This adds evidence only and never changes their predicted class.
             routes.append("copper_analysis")
-        elif classes.intersection({"Open_circuit", "Short"}):
-            # Trace candidates can also contain useful copper-bridge or
-            # conductor-shape evidence. This is contextual, not reclassification.
-            routes.append("copper_context_analysis")
         if classes.intersection({"Missing_hole", "Mouse_bite"}):
             routes.append("hole_edge_analysis")
         # Anomaly-only candidates have no defensible semantic class. They are
@@ -181,10 +179,6 @@ def build_inspection_graph(
     workflow.add_node("trace_analysis", analysis_node(trace_agent, "trace_findings", "trace_integrity"))
     workflow.add_node(
         "copper_analysis",
-        analysis_node(copper_agent, "copper_findings", "copper_geometry"),
-    )
-    workflow.add_node(
-        "copper_context_analysis",
         analysis_node(
             copper_agent, "copper_findings", "copper_geometry",
             {"contextual_classes": {"Open_circuit", "Short"}},
@@ -205,13 +199,12 @@ def build_inspection_graph(
         {
             "trace_analysis": "trace_analysis",
             "copper_analysis": "copper_analysis",
-            "copper_context_analysis": "copper_context_analysis",
             "hole_edge_analysis": "hole_edge_analysis",
             "board_analysis": "board_analysis",
         },
     )
     for node in (
-        "trace_analysis", "copper_analysis", "copper_context_analysis",
+        "trace_analysis", "copper_analysis",
         "hole_edge_analysis", "board_analysis",
     ):
         workflow.add_edge(node, "aggregate_specialists")
