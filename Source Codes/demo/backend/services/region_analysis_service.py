@@ -236,6 +236,28 @@ class RegionAnalysisService:
             fraction = np.clip(np.dot(point - start, vector) / length_sq, 0.0, 1.0)
             return float(np.linalg.norm(point - (start + fraction * vector)))
 
+        def segments_intersect(a, b, c, d):
+            def orientation(p, q, r):
+                return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+            def on_segment(p, q, r):
+                return (
+                    min(p[0], r[0]) - 1e-6 <= q[0] <= max(p[0], r[0]) + 1e-6
+                    and min(p[1], r[1]) - 1e-6 <= q[1] <= max(p[1], r[1]) + 1e-6
+                )
+
+            o1, o2 = orientation(a, b, c), orientation(a, b, d)
+            o3, o4 = orientation(c, d, a), orientation(c, d, b)
+            if ((o1 > 0 > o2 or o2 > 0 > o1)
+                    and (o3 > 0 > o4 or o4 > 0 > o3)):
+                return True
+            return (
+                (abs(o1) <= 1e-6 and on_segment(a, c, b))
+                or (abs(o2) <= 1e-6 and on_segment(a, d, b))
+                or (abs(o3) <= 1e-6 and on_segment(c, a, d))
+                or (abs(o4) <= 1e-6 and on_segment(c, b, d))
+            )
+
         def point_to_polyline_distance(point, points, closed=False):
             pairs = list(zip(points[:-1], points[1:]))
             if closed:
@@ -248,6 +270,12 @@ class RegionAnalysisService:
             if len(points) < 2:
                 continue
             points += np.array([cx1, cy1], dtype=np.float32)
+            contour_edges = list(zip(points[:-1], points[1:])) + [(points[-1], points[0])]
+            rect_edges = list(zip(candidate_rect, np.roll(candidate_rect, -1, axis=0)))
+            edge_crossing = any(
+                segments_intersect(a, b, c, d)
+                for a, b in contour_edges for c, d in rect_edges
+            )
             inside = any(x1 <= px <= x2 and y1 <= py <= y2 for px, py in points)
             corner_inside = any(
                 cv2.pointPolygonTest(points.reshape(-1, 1, 2), tuple(map(float, corner)), False) >= 0
@@ -257,7 +285,7 @@ class RegionAnalysisService:
                 [point_to_polyline_distance(corner, points, closed=True) for corner in candidate_rect]
                 + [point_to_polyline_distance(point, candidate_rect, closed=True) for point in points]
             )
-            intersects = inside or corner_inside or boundary_distance <= 1e-6
+            intersects = inside or corner_inside or edge_crossing or boundary_distance <= 1e-6
             relationships.append({
                 "primitive_id": f"contour_{index + 1:03d}",
                 "primitive_type": "contour",
