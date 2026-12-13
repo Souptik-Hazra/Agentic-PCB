@@ -128,6 +128,10 @@ class ReportService:
             tile = np.full((tile_height, tile_width, 3), background, np.uint8)
             x, y = (tile_width - size[0]) // 2, (tile_height - size[1]) // 2
             tile[y:y + size[1], x:x + size[0]] = image
+            label = f"{crop['detection_id']} | {crop.get('class_name') or 'Anomaly'}"
+            cv2.rectangle(tile, (0, 0), (tile_width - 1, 34), (18, 26, 34), -1)
+            cv2.putText(tile, label[:72], (10, 23), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.55, (255, 255, 255), 1, cv2.LINE_AA)
             tiles.append(tile)
 
         if len(tiles) % 2:
@@ -181,8 +185,9 @@ class ReportService:
             content.extend([{
                 "type": "text",
                 "text": (
-                    "Two-column contact sheet, left-to-right then top-to-bottom; "
-                    f"blank final cell if odd. IDs: {', '.join(sheet['detection_ids'])}."
+                    "Each tile has its detection ID and predicted class printed in its top banner. "
+                    "Read the banner on each tile; never infer IDs from position alone. "
+                    f"Tiles are left-to-right, then top-to-bottom. IDs: {', '.join(sheet['detection_ids'])}."
                 ),
             }, {
                 "type": "image_url",
@@ -244,16 +249,19 @@ class ReportService:
             "You are a senior PCB quality and reliability engineer. Produce a concise, evidence-grounded report.\n"
             f"Specialist findings (JSON):\n{json.dumps(self._compact_findings(agent_findings), indent=1)}\n"
             f"Attached crop IDs: {', '.join(crop_ids) or 'none'}.\n\n"
-            "Rules:\n"
-            "- Use only the specialist findings and attached crops; never invent IDs, classes, counts, coordinates, or measurements.\n"
-            "- Return one visual_validation row for every attached crop. For detections without a crop, state "
-            "'Not visually inspected (no crop attached)' and use only specialist verification.\n"
-            "- Only visually confirm a defect when its crop is attached and clearly supports it. Otherwise state "
-            "'Inconclusive' or 'Possible false positive'.\n"
-            "- If there are no detections, use an empty visual_validation and root_causes list, and give standard release guidance.\n"
-            "- Phrase unverified root causes as possibilities. Do not invent board specifications.\n"
+            "Rules:\\n"
+            "- Use only the specialist findings and attached crops; never invent IDs, classes, counts, coordinates, or measurements.\\n"
+            "- Match every crop using the ID and class printed inside its tile, not its position in the contact sheet.\\n"
+            "- Return exactly one visual_validation row for every attached crop, using that tile's exact ID and class.\\n"
+            "- Inspect the predicted defect location and immediate surrounding context. A similar feature elsewhere in the crop does not verify or refute the candidate.\\n"
+            "- Class criteria: Missing_hole = expected hole/pad location lacks its aperture; Mouse_bite = abnormal notch at a board edge; Open_circuit = visible trace break; Short = unintended copper bridge between separate conductors; Spur = narrow unintended copper protrusion; Spurious_copper = isolated/unintended copper region. If context is insufficient, use INCONCLUSIVE.\\n"
+            "- Use only these status values: VISUAL_SUPPORTS_PREDICTION, VISUAL_CONTRADICTS_PREDICTION, INCONCLUSIVE, NOT_VISUALLY_INSPECTED. Contradiction is an observation, not a confirmed false positive or final rejection.\\n"
+            "- Never use 'false positive', 'confirmed defect', 'pass', or 'fail' as a visual status. Do not make final acceptance decisions.\\n"
+            "- For detections without a crop, use NOT_VISUALLY_INSPECTED and do not describe unseen image content.\\n"
+            "- If there are no detections, use an empty visual_validation and root_causes list, and give standard release guidance.\\n"
+            "- Phrase unverified root causes as possibilities. Do not invent board specifications.\\n"
             "Return JSON with executive_summary (string), visual_validation (list of id, class, status, observation), "
-            "root_causes (list), and actionable_recommendations (list).\n"
+            "root_causes (list), and actionable_recommendations (list).\\n"
             f"{format_instructions}{feedback}"
         )
 
