@@ -62,22 +62,23 @@ class DetectionService:
         }
 
     def _build_model(self):
-        import transformers as _hf
+        from transformers import Swinv2Config
 
-        # Suppress the "UNEXPECTED keys" load report — the pretrained checkpoint
-        # contains a classifier head that Swinv2Backbone doesn't use, so those
-        # keys are always unexpected and always harmless.
-        _prev_level = _hf.logging.get_verbosity()
-        _hf.logging.set_verbosity_error()
-        try:
-            swin = Swinv2Backbone.from_pretrained(
-                self.config["backbone"],
-                out_features=["stage1", "stage2", "stage3", "stage4"],
-                local_files_only=True,
+        config_path = self.model_dir / "swin_config.json"
+        if not config_path.is_file():
+            raise FileNotFoundError(
+                f"Missing {config_path}. Export swin_config.json from the trained "
+                "model using the updated training notebook export cell. "
+                "No model retraining is required."
             )
-        finally:
-            _hf.logging.set_verbosity(_prev_level)
 
+        with config_path.open(encoding="utf-8") as file:
+            swin_config = Swinv2Config.from_dict(json.load(file))
+
+        swin = Swinv2Backbone(
+            swin_config,
+            out_features=["stage1", "stage2", "stage3", "stage4"],
+        )
         backbone = SwinV2FPNBackbone(swin)
 
         anchor_generator = AnchorGenerator(
