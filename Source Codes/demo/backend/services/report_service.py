@@ -47,6 +47,7 @@ If the expected location, board edge, trace path, or conductor relationship
 cannot be identified from the crop, return INCONCLUSIVE. Do not assume a
 design reference or intended geometry that was not provided.
 """
+
 _REQUEST_TIMESTAMPS = deque()
 _REQUEST_RATE_LOCK = threading.Lock()
 
