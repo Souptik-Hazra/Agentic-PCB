@@ -102,10 +102,11 @@ class RegionAnalysisService:
         return candidates
 
     def apply_cgcv(self, candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Associate pathway outputs into one region record without score fusion.
+        """Spatially associate pathway outputs; this is not evidence verification.
 
-        Matched detector/anomaly evidence becomes one candidate with both
-        pathway records preserved. Unmatched candidates remain independent.
+        Matched detector/anomaly records are grouped by IoU only. Confidence
+        gating and calibrated evidence verification are not implemented yet.
+        Unmatched candidates remain independent.
         """
         known = [c for c in candidates if "known_detector" in c["source_pathways"]]
         anomalies = [c for c in candidates if "anomaly_detector" in c["source_pathways"]]
@@ -127,7 +128,7 @@ class RegionAnalysisService:
             candidate = dict(known_candidate)
             if best is not None and best_iou >= self.match_iou_threshold:
                 candidate["source_pathways"] = ["known_detector", "anomaly_detector"]
-                candidate["verification_state"] = "corroborated_candidate"
+                candidate["verification_state"] = "spatially_associated_candidate"
                 candidate["matched_region_ids"] = [best["region_id"]]
                 candidate["association_iou"] = round(best_iou, 4)
                 candidate["anomaly_score"] = best.get("anomaly_score")
@@ -326,8 +327,8 @@ class RegionAnalysisService:
                 "anomaly_candidate_count": sum(
                     "anomaly_detector" in c["source_pathways"] for c in candidates
                 ),
-                "corroborated_candidate_count": sum(
-                    c["verification_state"] == "corroborated_candidate"
+                "spatially_associated_candidate_count": sum(
+                    c["verification_state"] == "spatially_associated_candidate"
                     for c in candidates
                 ),
                 "context_analysis_count": len(contexts),
