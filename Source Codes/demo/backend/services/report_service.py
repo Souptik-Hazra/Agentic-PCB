@@ -18,6 +18,35 @@ from PIL import Image
 MAX_LLM_REQUESTS_PER_INSPECTION = 3
 MAX_LLM_REQUESTS_PER_MINUTE = 5
 LLM_REQUEST_WINDOW_SECONDS = 60.0
+
+PCB_DEFECT_CRITERIA = """
+Inspect the exact predicted location and nearby PCB geometry. Apply only the
+matching class definition; do not infer a defect from unrelated features.
+
+Missing_hole: The expected hole is absent at its pad/location. A visible
+aperture at that exact expected location contradicts this class. Do not
+mistake ordinary vias, pads, or holes elsewhere for the expected hole.
+
+Mouse_bite: An irregular notch or bite removes material from the PCB's
+outer edge. Internal marks or normal board cut-outs are not mouse bites.
+
+Open_circuit: A conductive trace is visibly broken or discontinuous along
+its path. Normal spacing between separate traces is not an open circuit.
+
+Short: Unintended copper physically bridges two otherwise separate
+conductors. Close or parallel traces without a connecting bridge are not shorts.
+
+Spur: A narrow, unintended copper projection extends from a trace or
+conductive pattern. Normal bends, branches, and designed pads are not spurs.
+
+Spurious_copper: Unintended isolated or irregular copper exists outside
+the intended conductive pattern. Normal copper pours, planes, pads, and
+traces are not spurious copper.
+
+If the expected location, board edge, trace path, or conductor relationship
+cannot be identified from the crop, return INCONCLUSIVE. Do not assume a
+design reference or intended geometry that was not provided.
+"""
 _REQUEST_TIMESTAMPS = deque()
 _REQUEST_RATE_LOCK = threading.Lock()
 
@@ -253,8 +282,8 @@ class ReportService:
             "- Use only the specialist findings and attached crops; never invent IDs, classes, counts, coordinates, or measurements.\n"
             "- Match every crop using the ID and class printed inside its tile, not its position in the contact sheet.\n"
             "- Return exactly one visual_validation row for every attached crop, using that tile's exact ID and class.\n"
-            "- Inspect the predicted defect location and immediate surrounding context. A similar feature elsewhere in the crop does not verify or refute the candidate.\n"
-            "- Class criteria: Missing_hole = expected hole/pad location lacks its aperture; Mouse_bite = abnormal notch at a board edge; Open_circuit = visible trace break; Short = unintended copper bridge between separate conductors; Spur = narrow unintended copper protrusion; Spurious_copper = isolated/unintended copper region. If context is insufficient, use INCONCLUSIVE.\n"
+            "- Inspect the exact predicted location; unrelated features elsewhere in the crop are not evidence.\\n"
+            f"{PCB_DEFECT_CRITERIA}\\n"
             "- Use only these status values: VISUAL_SUPPORTS_PREDICTION, VISUAL_CONTRADICTS_PREDICTION, INCONCLUSIVE, NOT_VISUALLY_INSPECTED. Contradiction is an observation, not a confirmed false positive or final rejection.\n"
             "- Never use 'false positive', 'confirmed defect', 'pass', or 'fail' as a visual status. Do not make final acceptance decisions.\n"
             "- For detections without a crop, use NOT_VISUALLY_INSPECTED and do not describe unseen image content.\n"
