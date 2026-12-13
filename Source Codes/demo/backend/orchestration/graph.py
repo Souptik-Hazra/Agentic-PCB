@@ -89,6 +89,10 @@ def build_inspection_graph(
             routes.append("trace_analysis")
         if classes.intersection({"Spur", "Spurious_copper"}):
             routes.append("copper_analysis")
+        elif classes.intersection({"Open_circuit", "Short"}):
+            # Trace candidates can also contain useful copper-bridge or
+            # conductor-shape evidence. This is contextual, not reclassification.
+            routes.append("copper_context_analysis")
         if classes.intersection({"Missing_hole", "Mouse_bite"}):
             routes.append("hole_edge_analysis")
         # Anomaly-only candidates have no defensible semantic class. They are
@@ -96,7 +100,7 @@ def build_inspection_graph(
         print(f"[routing] selected_specialists={','.join(routes)}")
         return routes
 
-    def analysis_node(agent, findings_key, metric):
+    def analysis_node(agent, findings_key, metric, inspect_kwargs=None):
         def run(state: PCBInspectionState):
             started = time.perf_counter()
             findings = agent.inspect(
@@ -104,6 +108,7 @@ def build_inspection_graph(
                 state.get("detections", []),
                 region_candidates=state.get("region_candidates"),
                 region_contexts=state.get("region_contexts"),
+                **(inspect_kwargs or {}),
             )
             total = time.perf_counter() - started
             visualization = findings.get("visualization_duration_s", 0.0)
@@ -174,7 +179,17 @@ def build_inspection_graph(
     workflow.add_node("detect", detect)
     workflow.add_node("region_analysis", analyse_regions)
     workflow.add_node("trace_analysis", analysis_node(trace_agent, "trace_findings", "trace_integrity"))
-    workflow.add_node("copper_analysis", analysis_node(copper_agent, "copper_findings", "copper_geometry"))
+    workflow.add_node(
+        "copper_analysis",
+        analysis_node(copper_agent, "copper_findings", "copper_geometry"),
+    )
+    workflow.add_node(
+        "copper_context_analysis",
+        analysis_node(
+            copper_agent, "copper_findings", "copper_geometry",
+            {"contextual_classes": {"Open_circuit", "Short"}},
+        ),
+    )
     workflow.add_node("hole_edge_analysis", analysis_node(hole_edge_agent, "hole_edge_findings", "hole_edge_integrity"))
     workflow.add_node("board_analysis", analysis_node(board_agent, "board_findings", "board_assessment"))
     workflow.add_node("aggregate_specialists", aggregate_specialists)
@@ -190,11 +205,15 @@ def build_inspection_graph(
         {
             "trace_analysis": "trace_analysis",
             "copper_analysis": "copper_analysis",
+            "copper_context_analysis": "copper_context_analysis",
             "hole_edge_analysis": "hole_edge_analysis",
             "board_analysis": "board_analysis",
         },
     )
-    for node in ("trace_analysis", "copper_analysis", "hole_edge_analysis", "board_analysis"):
+    for node in (
+        "trace_analysis", "copper_analysis", "copper_context_analysis",
+        "hole_edge_analysis", "board_analysis",
+    ):
         workflow.add_edge(node, "aggregate_specialists")
 
     if report_service is None:
