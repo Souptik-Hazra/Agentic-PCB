@@ -85,7 +85,16 @@ class SupervisorAgent:
                 if detection_id and verification and detection_id not in verifications_by_id:
                     verifications_by_id[detection_id] = verification
 
-            for evidence in findings.get("opencv_evidence", []):
+            # Specialist ROI evidence is a list of region-level records.
+            # BoardAssessmentAgent instead supplies a board-summary dictionary;
+            # it remains available in agent_findings but is not region evidence.
+            evidence_items = findings.get("opencv_evidence", [])
+            if not isinstance(evidence_items, (list, tuple)):
+                continue
+
+            for evidence in evidence_items:
+                if not isinstance(evidence, dict):
+                    continue
                 region_id = evidence.get("region_id") or evidence.get("detection_id")
                 detection = detections_by_id.get(region_id)
                 if detection is None:
