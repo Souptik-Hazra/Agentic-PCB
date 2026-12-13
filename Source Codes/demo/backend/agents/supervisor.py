@@ -64,13 +64,41 @@ class SupervisorAgent:
             if detection_id:
                 detections_by_id.setdefault(detection_id, dict(item))
         detections = list(detections_by_id.values())
+        detections_by_id = {
+            item["detection_id"]: item for item in detections
+        }
+
+        # Preserve region-level CGCV state separately from specialist status.
+        for candidate in state.get("region_candidates", []):
+            region_id = candidate.get("region_id")
+            if region_id in detections_by_id:
+                detections_by_id[region_id]["cgcv_verification_state"] = candidate.get(
+                    "verification_state"
+                )
+
         verifications_by_id = {}
-        for findings in agent_findings.values():
-            for detection in (findings or {}).get("filtered_detections", []):
+        for agent_name, findings in agent_findings.items():
+            findings = findings or {}
+            for detection in findings.get("filtered_detections", []):
                 detection_id = detection.get("detection_id")
                 verification = detection.get("verification")
                 if detection_id and verification and detection_id not in verifications_by_id:
                     verifications_by_id[detection_id] = verification
+
+            for evidence in findings.get("opencv_evidence", []):
+                region_id = evidence.get("region_id") or evidence.get("detection_id")
+                detection = detections_by_id.get(region_id)
+                if detection is None:
+                    continue
+                cgcv_state = evidence.get("cgcv_verification_state")
+                if cgcv_state:
+                    detection.setdefault("cgcv_verification_state", cgcv_state)
+                specialist_status = evidence.get("specialist_analysis_status")
+                if specialist_status:
+                    detection.setdefault("specialist_analysis_statuses", {})[
+                        agent_name
+                    ] = specialist_status
+
         for detection in detections:
             verification = verifications_by_id.get(detection.get("detection_id"))
             if verification:
