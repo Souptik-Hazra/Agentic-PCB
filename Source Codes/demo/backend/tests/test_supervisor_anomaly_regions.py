@@ -84,3 +84,34 @@ def test_report_validation_indexes_region_candidates_and_casefolds_crop_ids():
     assert result["validation_feedback"] is None
     assert result.get("final_report") is None
     assert state["final_report"]["report"]["visual_validation"][0]["id"] == "anom_001"
+
+
+def test_aggregate_preserves_cgcv_and_specialist_status_separately():
+    state = {
+        "detections": [{
+            "detection_id": "det_001",
+            "class_name": "Short",
+            "confidence": 0.9,
+            "bbox": [1, 2, 10, 12],
+        }],
+        "region_candidates": [{
+            "region_id": "det_001",
+            "verification_state": "spatially_associated_candidate",
+        }],
+        "trace_findings": {
+            "filtered_detections": [{"detection_id": "det_001"}],
+            "opencv_evidence": [{
+                "region_id": "det_001",
+                "cgcv_verification_state": "spatially_associated_candidate",
+                "specialist_analysis_status": "CANDIDATE (trace identity not verified)",
+            }],
+        },
+    }
+
+    result = SupervisorAgent.aggregate_specialists(state)
+    detection = result["detections"][0]
+
+    assert detection["cgcv_verification_state"] == "spatially_associated_candidate"
+    assert detection["specialist_analysis_statuses"] == {
+        "trace_integrity": "CANDIDATE (trace identity not verified)"
+    }
