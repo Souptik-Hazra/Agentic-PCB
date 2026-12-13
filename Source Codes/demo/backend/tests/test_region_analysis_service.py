@@ -156,3 +156,45 @@ def test_hough_line_output_shapes_are_handled(monkeypatch, hough_lines):
                                                10 + result["region_contexts"][0]["context_bbox_xyxy"][1]]
     assert line_segments[0]["end_xy"] == [30 + result["region_contexts"][0]["context_bbox_xyxy"][0],
                                              30 + result["region_contexts"][0]["context_bbox_xyxy"][1]]
+
+
+
+def test_line_relationship_uses_segment_not_its_bounding_box(monkeypatch):
+    service = RegionAnalysisService(context_scale=2.0)
+    image = np.zeros((100, 100, 3), dtype=np.uint8)
+    monkeypatch.setattr(
+        "backend.services.region_analysis_service.cv2.findContours",
+        lambda *args, **kwargs: ([], None),
+    )
+    monkeypatch.setattr(
+        "backend.services.region_analysis_service.cv2.HoughLinesP",
+        lambda *args, **kwargs: np.array([[[10, 10, 40, 40]]], dtype=np.int32),
+    )
+    result = service.analyse(
+        image, [{"detection_id": "det_line_geom", "bbox": [10, 38, 20, 48]}]
+    )
+    relation = result["region_contexts"][0]["spatial_relationships"][0]
+    assert relation["primitive_type"] == "line_segment"
+    assert relation["intersects_candidate_bbox"] is False
+    assert relation["minimum_geometry_distance_px"] > 0
+
+
+def test_contour_relationship_reports_geometry_distance(monkeypatch):
+    service = RegionAnalysisService(context_scale=2.0)
+    image = np.zeros((100, 100, 3), dtype=np.uint8)
+    contour = np.array([[[10, 10]], [[50, 10]], [[10, 50]]], dtype=np.int32)
+    monkeypatch.setattr(
+        "backend.services.region_analysis_service.cv2.findContours",
+        lambda *args, **kwargs: ([contour], None),
+    )
+    monkeypatch.setattr(
+        "backend.services.region_analysis_service.cv2.HoughLinesP",
+        lambda *args, **kwargs: None,
+    )
+    result = service.analyse(
+        image, [{"detection_id": "det_contour_geom", "bbox": [40, 40, 48, 48]}]
+    )
+    relation = result["region_contexts"][0]["spatial_relationships"][0]
+    assert relation["primitive_type"] == "contour"
+    assert "minimum_geometry_distance_px" in relation
+    assert "minimum_bbox_distance_px" not in relation
