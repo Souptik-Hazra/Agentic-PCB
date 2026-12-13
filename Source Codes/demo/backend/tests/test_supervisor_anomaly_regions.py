@@ -115,3 +115,32 @@ def test_aggregate_preserves_cgcv_and_specialist_status_separately():
     assert detection["specialist_analysis_statuses"] == {
         "trace_integrity": "CANDIDATE (trace identity not verified)"
     }
+
+
+
+def test_aggregate_accepts_board_summary_dictionary_as_non_region_evidence():
+    state = {
+        "detections": [{
+            "detection_id": "det_001",
+            "class_name": "Open_circuit",
+            "bbox": [1, 2, 10, 12],
+        }],
+        "board_findings": {
+            "filtered_detections": [{
+                "detection_id": "det_001",
+                "class_name": "Open_circuit",
+            }],
+            "opencv_evidence": {
+                "board_dimensions": "100x80 px",
+                "spatial_distribution": {"Zone_R1_C1": 1},
+                "candidate_region_count": 1,
+                "electrical_connectivity_verified": False,
+            },
+        },
+    }
+
+    result = SupervisorAgent.aggregate_specialists(state)
+
+    assert result["detections"][0]["detection_id"] == "det_001"
+    assert result["agent_findings"]["board_assessment"]["opencv_evidence"]["board_dimensions"] == "100x80 px"
+    assert "specialist_analysis_statuses" not in result["detections"][0]
