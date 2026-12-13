@@ -91,7 +91,12 @@ def build_inspection_graph(
             # Trace candidates also receive contextual copper geometry review.
             # This adds evidence only and never changes their predicted class.
             routes.append("copper_analysis")
-        if classes.intersection({"Missing_hole", "Mouse_bite"}):
+        if classes.intersection({
+            "Missing_hole", "Mouse_bite", "Open_circuit", "Short",
+            "Spur", "Spurious_copper",
+        }):
+            # Trace/copper candidates also receive contextual pad, aperture,
+            # contour and board-edge shape measurements.
             routes.append("hole_edge_analysis")
         # Anomaly-only candidates have no defensible semantic class. They are
         # retained for board-level review rather than guessed into a specialist.
@@ -184,7 +189,15 @@ def build_inspection_graph(
             {"contextual_classes": {"Open_circuit", "Short"}},
         ),
     )
-    workflow.add_node("hole_edge_analysis", analysis_node(hole_edge_agent, "hole_edge_findings", "hole_edge_integrity"))
+    workflow.add_node(
+        "hole_edge_analysis",
+        analysis_node(
+            hole_edge_agent, "hole_edge_findings", "hole_edge_integrity",
+            {"contextual_classes": {
+                "Open_circuit", "Short", "Spur", "Spurious_copper"
+            }},
+        ),
+    )
     workflow.add_node("board_analysis", analysis_node(board_agent, "board_findings", "board_assessment"))
     workflow.add_node("aggregate_specialists", aggregate_specialists)
     if report_service is not None:
