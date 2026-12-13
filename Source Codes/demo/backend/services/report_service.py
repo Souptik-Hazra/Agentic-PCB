@@ -23,9 +23,12 @@ PCB_DEFECT_CRITERIA = """
 Inspect the exact predicted location and nearby PCB geometry. Apply only the
 matching class definition; do not infer a defect from unrelated features.
 
-Missing_hole: The expected hole is absent at its pad/location. A visible
-aperture at that exact expected location contradicts this class. Do not
-mistake ordinary vias, pads, or holes elsewhere for the expected hole.
+Missing_hole: For this project's dataset convention, a visible hole/
+aperture at the predicted pad location is the visual cue associated with
+this class. Treat a clearly visible aperture at that exact candidate
+location as supporting the Missing_hole prediction. Do not use holes
+elsewhere in the crop as evidence; if the candidate location is unclear,
+return INCONCLUSIVE.
 
 Mouse_bite: An irregular notch or bite removes material from the PCB's
 outer edge. Internal marks or normal board cut-outs are not mouse bites.
