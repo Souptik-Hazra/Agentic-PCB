@@ -52,25 +52,64 @@ class HoleEdgeIntegrityAgent(BaseAgent):
 
         return {"contour_count": len(shapes), "contours": shapes}
 
-    def inspect(self, image, detections=None, region_candidates=None, region_contexts=None):
+    def inspect(
+        self, image, detections=None, region_candidates=None, region_contexts=None,
+        contextual_classes=None,
+    ):
         filtered = self.get_detections(image, detections, region_candidates)
+        contextual = self.get_detections(
+            image, detections, region_candidates, include_classes=contextual_classes
+        ) if contextual_classes else []
+        primary_ids = {item.get("detection_id") for item in filtered}
+        contextual = [
+            item for item in contextual
+            if item.get("detection_id") not in primary_ids
+        ]
+
         preview = image.copy()
-        if not filtered:
+        if not filtered and not contextual:
             height, width = image.shape[:2]
             self._analyse_region(image, (0, 0, width, height), preview)
 
         evidence, crops, measured = self.analyse_candidates(
             image, filtered, self._analyse_region, self.VERIFICATION,
-            opencv_image=preview,
-            region_contexts=region_contexts,
+            opencv_image=preview, region_contexts=region_contexts,
         )
-        analysis = (
-            "No Missing_hole or Mouse_bite candidates were routed to this specialist."
-            if not filtered else
-            f"Contour profiling measured {measured} of {len(filtered)} candidate(s). "
-            "Image contours alone do not verify a missing drill aperture or board-edge damage."
+        contextual_evidence, contextual_crops, contextual_measured = self.analyse_candidates(
+            image, contextual, self._analyse_region,
+            "CONTEXTUAL ONLY (contour shape measured; no hole, pad, or edge defect is asserted)",
+            opencv_image=preview, region_contexts=region_contexts,
         )
-        return self.build_findings(
+
+        if filtered:
+            analysis = (
+                f"Contour profiling measured {measured} of {len(filtered)} primary "
+                "Missing_hole/Mouse_bite candidate(s). Image contours alone do not "
+                "verify a missing drill aperture or board-edge damage."
+            )
+        elif contextual:
+            analysis = (
+                f"No primary Missing_hole/Mouse_bite candidates. Performed contextual "
+                f"hole/edge contour review on {contextual_measured} of {len(contextual)} "
+                f"candidate(s) from {', '.join(sorted(contextual_classes))}. "
+                "These are supporting shape observations only."
+            )
+        else:
+            analysis = "No primary or contextual candidates were routed to Hole & Edge."
+
+        findings = self.build_findings(
             image, filtered, evidence, analysis, crops=crops, opencv_image=preview,
             region_contexts=self.select_region_contexts(filtered, region_contexts),
         )
+        findings.update({
+            "contextual_detections": contextual,
+            "contextual_evidence": contextual_evidence,
+            "contextual_crops": contextual_crops,
+            "contextual_region_contexts": self.select_region_contexts(contextual, region_contexts),
+            "contextual_analysis": (
+                f"Contextual-only contour review: {contextual_measured}/{len(contextual)} "
+                "candidate regions measured. No defect class was reassigned."
+                if contextual else None
+            ),
+        })
+        return findings
